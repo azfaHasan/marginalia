@@ -106,15 +106,16 @@ fun RegisterScreen(
                 )
             }
 
-            // Pesan Error Server
+            // Pesan Error Server / Validasi
             val serverError = uiState.errorMessage
-            if (serverError != null && serverError != AuthViewModel.PASSWORD_WARNING_MSG) {
+            if (serverError != null && (!showPasswordWarning || serverError != AuthViewModel.PASSWORD_WARNING_MSG)) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = serverError,
                     fontFamily = InterFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     color = TertiaryTerracotta,
                     modifier = Modifier.fillMaxWidth()
                 )

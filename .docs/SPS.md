@@ -28,7 +28,7 @@ Berdasarkan konfigurasi proyek (`app/build.gradle.kts` & `gradle/libs.versions.t
 com.example.marginalia/
 ├── data/
 │   ├── remote/          # SupabaseClient provider
-│   ├── model/           # @Serializable data classes (Profile, Book, Review, Thread, dll.)
+│   ├── model/           # @Serializable data classes (Profile, Book, Review, Thread, ThreadWithBookDto, ThreadComment, ThreadVote, ThreadFollow)
 │   └── repository/      # AuthRepository, BookRepository, ReviewRepository, ThreadRepository, ProfileRepository
 ├── ui/
 │   ├── navigation/      # AppNavGraph & Routes
@@ -56,10 +56,14 @@ com.example.marginalia/
 | **FR-07** | Review | Client dapat membuat (1 per buku), mengedit, dan menghapus review + rating. | Client |
 | **FR-08** | Review | Admin dapat menghapus review mana pun untuk keperluan moderasi. | Admin |
 | **FR-09** | Thread | Client dapat membuat, mengedit, dan menghapus thread diskusi (opsional tertaut ke buku). | Client |
-| **FR-10** | Thread | Admin dapat melakukan pin/unpin dan menghapus thread mana pun. | Admin |
-| **FR-11** | Comment | Client dapat membuat, mengedit, dan menghapus komentar pada thread; Admin dapat menghapus komentar. | Client, Admin |
-| **FR-12** | Profile | Sistem menampilkan Showcase Profile (own & public) berisi identitas, statistik baca, buku favorit, serta tab shelf, reviews, dan threads. | Client, Admin |
-| **FR-13** | Profile | Pemilik profil dapat mengedit `display_name`, `username`, `bio`, `favorite_quote`, avatar, dan daftar buku favorit. | Client, Admin |
+| **FR-10** | Thread | Client dapat memberikan upvote (+1), downvote (-1), mengubah pilihan vote, atau membatalkan vote pada thread diskusi. | Client |
+| **FR-11** | Thread | Client dapat mengikuti (follow) dan berhenti mengikuti (unfollow) thread diskusi tertentu. | Client |
+| **FR-12** | Thread | Client dapat mengurutkan daftar thread terbaru, Top (berdasarkan jumlah upvote), Ramai (berdasarkan jumlah komen), dan Diikuti (hanya thread yang diikuti). | Client, Admin |
+| **FR-13** | Thread | Sistem menampilkan ringkasan kartu thread pada daftar utama meliputi judul thread, cuplikan isi, judul buku dan daftar genre terkait, skor vote, serta jumlah komentar. | Client, Admin |
+| **FR-14** | Thread | Sistem menyediakan pencarian dan filter daftar thread berdasarkan judul (thread/buku) saja, genre buku saja, kombinasi keduanya, maupun tanpa filter. | Client, Admin |
+| **FR-15** | Comment | Client dapat membuat, mengedit, dan menghapus komentar pada thread; Admin dapat menghapus komentar. | Client, Admin |
+| **FR-16** | Profile | Sistem menampilkan Showcase Profile (own & public) berisi identitas, statistik baca, buku favorit, serta tab shelf, reviews, dan threads. | Client, Admin |
+| **FR-17** | Profile | Pemilik profil dapat mengedit `display_name`, `username`, `bio`, `favorite_quote`, avatar, dan daftar buku favorit. | Client, Admin |
 
 ---
 
@@ -72,6 +76,7 @@ com.example.marginalia/
 2. **Performa (Performance):**
    - Gambar avatar dan cover buku di-cache menggunakan Coil dan dikompresi sebelum diunggah ke Supabase Storage.
    - Query daftar buku, thread, dan review menggunakan paginasi atau limit agar responsif di jaringan mobile.
+   - Query daftar thread menggunakan relational select (menarik kolom `title` dan `genres` saja dari tabel `books`, bukan seluruh kolom termasuk sinopsis yang panjang) serta mempertimbangkan indeks pencarian pada `books.genres` (GIN index) dan judul.
 3. **Usability:**
    - Mengikuti pedoman Material Design 3, mendukung state `Loading`, `Success`, `Empty`, dan `Error` pada setiap layar.
 
@@ -91,6 +96,10 @@ erDiagram
     BOOKS ||--o{ THREADS : "discusses"
     THREADS ||--o{ THREAD_COMMENTS : "has"
     PROFILES ||--o{ THREAD_COMMENTS : "writes"
+    THREADS ||--o{ THREAD_VOTES : "has"
+    PROFILES ||--o{ THREAD_VOTES : "casts"
+    THREADS ||--o{ THREAD_FOLLOWS : "has"
+    PROFILES ||--o{ THREAD_FOLLOWS : "follows"
     PROFILES ||--o{ BOOKS : "created_by"
 
     PROFILES {
@@ -142,7 +151,9 @@ erDiagram
         uuid book_id FK
         text title
         text body
-        boolean is_pinned
+        int vote_score
+        int comment_count
+        timestamptz last_activity_at
         timestamptz created_at
     }
 
@@ -151,6 +162,21 @@ erDiagram
         uuid thread_id FK
         uuid user_id FK
         text content
+        timestamptz created_at
+    }
+
+    THREAD_VOTES {
+        uuid id PK
+        uuid thread_id FK
+        uuid user_id FK
+        smallint vote_type
+        timestamptz created_at
+    }
+
+    THREAD_FOLLOWS {
+        uuid id PK
+        uuid thread_id FK
+        uuid user_id FK
         timestamptz created_at
     }
 ```
@@ -214,7 +240,9 @@ create table public.threads (
   book_id uuid references public.books(id) on delete set null,
   title text not null,
   body text not null,
-  is_pinned boolean not null default false,
+  vote_score int not null default 0,
+  comment_count int not null default 0,
+  last_activity_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
 
@@ -226,6 +254,63 @@ create table public.thread_comments (
   content text not null,
   created_at timestamptz not null default now()
 );
+
+-- 7. THREAD VOTES
+create table public.thread_votes (
+  id uuid primary key default gen_random_uuid(),
+  thread_id uuid not null references public.threads(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  vote_type smallint not null check (vote_type in (1, -1)),
+  created_at timestamptz not null default now(),
+  unique (thread_id, user_id)
+);
+
+-- 8. FOLLOW THREAD
+create table public.thread_follows (
+  id uuid primary key default gen_random_uuid(),
+  thread_id uuid not null references public.threads(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (thread_id, user_id)
+);
+
+-- TRIGGER OTOMATIS UPDATE VOTE_SCORE SAAT UPVOTE/DOWNVOTE
+create or replace function public.update_thread_vote_score() returns trigger as $$
+begin
+  if (TG_OP = 'INSERT') then
+    update public.threads set vote_score = vote_score + NEW.vote_type where id = NEW.thread_id;
+  elsif (TG_OP = 'UPDATE') then
+    update public.threads set vote_score = vote_score - OLD.vote_type + NEW.vote_type where id = NEW.thread_id;
+  elsif (TG_OP = 'DELETE') then
+    update public.threads set vote_score = vote_score - OLD.vote_type where id = OLD.thread_id;
+  end if;
+  return null;
+end;
+$$ language plpgsql security definer;
+
+create trigger on_thread_vote_changed
+after insert or update or delete on public.thread_votes
+for each row execute function public.update_thread_vote_score();
+
+-- TRIGGER OTOMATIS UPDATE COMMENT_COUNT & LAST_ACTIVITY_AT SAAT KOMENTAR DIBUAT/DIHAPUS
+create or replace function public.update_thread_comment_stats() returns trigger as $$
+begin
+  if (TG_OP = 'INSERT') then
+    update public.threads
+    set comment_count = comment_count + 1, last_activity_at = now()
+    where id = NEW.thread_id;
+  elsif (TG_OP = 'DELETE') then
+    update public.threads
+    set comment_count = greatest(0, comment_count - 1)
+    where id = OLD.thread_id;
+  end if;
+  return null;
+end;
+$$ language plpgsql security definer;
+
+create trigger on_thread_comment_changed
+after insert or delete on public.thread_comments
+for each row execute function public.update_thread_comment_stats();
 ```
 
 ### 4.3 Supabase Storage Buckets
@@ -235,14 +320,14 @@ create table public.thread_comments (
 | `book-covers` | Public | Hanya user dengan `role = 'admin'` | Gambar sampul buku (CRUD Buku). |
 
 ### 4.4 Ringkasan Kebijakan RLS (Row Level Security)
-- **Semua tabel (`profiles`, `books`, `reading_list`, `reviews`, `threads`, `thread_comments`)**: Aktifkan RLS (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`).
+- **Semua tabel (`profiles`, `books`, `reading_list`, `reviews`, `threads`, `thread_comments`, `thread_votes`, `thread_follows`)**: Aktifkan RLS (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`).
 - **SELECT**: Diizinkan untuk semua user terautentikasi (atau publik).
 - **INSERT / UPDATE / DELETE Client**:
   - `profiles`: Hanya `auth.uid() = id` (kolom `role` tidak boleh diubah oleh client melalui policy/trigger).
-  - `reading_list`, `reviews`, `threads`, `thread_comments`: Hanya jika `auth.uid() = user_id`.
+  - `reading_list`, `reviews`, `threads`, `thread_comments`, `thread_votes`, `thread_follows`: Hanya jika `auth.uid() = user_id`.
 - **Admin Override**:
   - Helper function `is_admin()` yang mengecek `exists (select 1 from public.profiles where id = auth.uid() and role = 'admin')`.
-  - Digunakan untuk mengizinkan `INSERT/UPDATE/DELETE` pada `books`, `UPDATE` `is_pinned` pada `threads`, serta `DELETE` moderasi pada `reviews`, `threads`, dan `thread_comments`.
+  - Digunakan untuk mengizinkan `INSERT/UPDATE/DELETE` pada `books`, serta `DELETE` moderasi pada `reviews`, `threads`, dan `thread_comments`.
 
 ---
 
@@ -258,3 +343,7 @@ Agar modul **Showcase Profile** (`feat/profile`) dapat terintegrasi mulus dengan
    - Tap item di tab **Reviews** → navigasi ke `book_detail/{bookId}` (modul Panji/Murfid).
 3. **Trigger Pembuatan Profil (Koordinasi dengan Auth — Alif):**
    - Pastikan saat register di Supabase Auth, `username` dikirim lewat `user_metadata` dan ditangkap oleh trigger `on_auth_user_created` untuk mengisi `public.profiles`.
+
+Agar modul **Thread** dapat terintegrasi mulus dengan modul lain:
+1. Saat membuat thread dan menautkan buku, modul Thread mengambil daftar buku (`id`, `title`, `genres`) dari tabel `books` milik modul Katalog Buku.
+2. Daftar opsi filter Genre pada halaman pencarian Thread harus merujuk pada daftar master genre yang sama dengan filter katalog buku milik modul Panji.

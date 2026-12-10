@@ -6,4 +6,15 @@ object NavDestination {
     const val Masuk = "masuk_screen"
     const val Daftar = "daftar_screen"
     const val LupaKataSandi = "lupa_kata_sandi_screen"
+
+    // Showcase Profile & Integrasi (SPS Section 5)
+    const val Profil = "profile"
+    const val ProfilPublik = "profile/{userId}"
+    const val EditProfil = "edit_profile"
+    const val PilihBukuFavorit = "edit_profile/favorites"
+    const val DetailBuku = "book_detail/{bookId}"
+    const val DaftarBaca = "reading_list"
+
+    fun profilPublikRoute(userId: String): String = "profile/$userId"
+    fun detailBukuRoute(bookId: String): String = "book_detail/$bookId"
 }
