@@ -27,7 +27,7 @@
 | Fitur / Modul | PIC | Ruang Lingkup Utama |
 | :--- | :--- | :--- |
 | **Autentikasi** | Alif | Register, Login, Logout, Reset Password, Session Management, Trigger auto-create profile. |
-| **Thread Forum** | Alif | Buat, baca, edit, hapus thread diskusi (terkait buku atau umum), filter/pencarian thread, pin thread (Admin). |
+| **Thread Forum** | Alif | Buat, baca, edit, hapus thread diskusi (terkait buku atau umum), filter/pencarian thread berdasarkan genre buku, title buku, keduanya, atau tidak keduanya, Upvote & Downvote thread, Follow thread (User). |
 | **CRUD Buku** | Panji | Katalog buku, pencarian & filter genre, detail buku, manajemen tambah/ubah/hapus buku & cover (Admin). |
 | **CRUD Review & Comment** | Murfid | Review & rating buku, komentar pada thread, serta moderasi hapus oleh Admin. |
 | **Showcase Profile** | Mifzal | Profil pribadi & publik, edit profil & avatar, reading stats, favorite books showcase, tab shelf/reviews/threads. |
@@ -48,7 +48,7 @@
 ### 4.1 Autentikasi *(PIC: Alif)*
 - **Register**: Pendaftaran akun baru menggunakan email, password, dan username. Sistem otomatis membuat record di tabel `profiles`.
 - **Login & Auto-Session**: Masuk menggunakan email dan password; sesi tersimpan otomatis.
-- **Logout**: Keluar dari sesi aktif dan mengarahkan kembali ke halaman Login.
+- **Logout**: Keluar dari sesi aktif dan mengarahkan kembali ke halaman beranda tanpa sesi akun aktif.
 - **Role-based UI**: Membedakan tampilan Client dan Admin berdasarkan kolom `role` pada `profiles`.
 
 ### 4.2 Katalog & CRUD Buku *(PIC: Panji)*
@@ -70,10 +70,12 @@
   - Menghapus review atau komentar yang melanggar aturan komunitas.
 
 ### 4.4 Forum Thread *(PIC: Alif)*
-- **Daftar Thread**: Menampilkan daftar thread terbaru/terpopuler, dengan badge jika terhubung ke buku tertentu atau di-pin oleh Admin.
-- **Buat Thread**: User dapat membuat thread baru dengan judul, isi diskusi, dan opsional menautkan satu buku dari katalog.
+- **Daftar Thread**: Menampilkan daftar thread dengan bentuk card yang berisi title thread, deskripsi singkat yang diambil dari deskripsi utama thread, title dan genre buku, jumlah up/downvote yang dimiliki thread, serta jumlah komen thread terkait. Apabila user tidak menginputkan buku maka tampilan title dan genre diganti menjadi tanda strip (`-`).
+- **Filter Thread**: Mengurutkan thread terbaru, top berdasarkan jumlah upvote, ramai berdasarkan jumlah komen, serta thread yang diikuti.
+- **Buat Thread**: User dapat membuat thread baru dengan judul, isi diskusi, dan opsional menautkan satu buku dari katalog. Jika buku ditambahkan, maka data title dan genre akan diambil dan ditampilkan pada daftar thread.
 - **Edit & Hapus Thread**: Pembuat thread dapat mengubah atau menghapus thread miliknya.
-- **Moderasi Thread (Admin Only)**: Pin/Unpin thread dan hapus thread yang melanggar ketentuan.
+- **Follow Thread**: User dapat mengikuti sebuah Thread yang akan ditampilkan pada halaman thread nantinya. Dimana thread dengan konten terbaru akan ditampilkan paling atas dari semua list thread yang telah diikuti.
+- **Search Thread**: Pencarian berdasarkan title, genre, keduanya, atau tidak keduanya.
 
 ### 4.5 Showcase Profile *(PIC: Mifzal)*
 - **Own Profile & Public Profile**:
@@ -124,7 +126,7 @@ flowchart TD
 
 | Aspek | Indikator Keberhasilan |
 | :--- | :--- |
-| **Fungsionalitas Core** | Seluruh alur Client (Auth, Browse Buku, Review, Thread, Komentar, Showcase Profile) berjalan end-to-end dengan Supabase tanpa error. |
+| **Fungsionalitas Core** | Seluruh alur Client (Auth, Browse Buku, Review, Thread (Ikut atau buat diskusi), Showcase Profile) berjalan end-to-end dengan Supabase tanpa error. |
 | **Akses & Keamanan** | RLS Supabase aktif: Client tidak bisa memodifikasi data milik user lain atau melakukan CRUD buku; Admin memiliki akses penuh sesuai kebijakan. |
 | **Integrasi Antar Modul** | Tap user di Review/Thread membuka Public Profile; tap buku di Showcase Profile membuka Detail Buku; perubahan Reading List langsung memperbarui statistik di Profile. |
 
@@ -135,3 +137,11 @@ flowchart TD
 - Push notification (FCM).
 - Sistem follow/friend request & social feed berbasis follower.
 - Pembayaran atau penjualan e-book.
+
+---
+
+## 8. Perubahan Hasil Evaluasi PRD
+
+### Alif:
+1. Flow utama bisa saja dimulai dari eksplorasi awal user tanpa akun. Tetapi ketika user ingin memberikan review atau menuju halaman akun, maka aplikasi akan menampilkan permintaan login. Secara teknis, flow awal untuk bisa akses semua konten tetap dari login/daftar akun.
+2. Fitur pin thread oleh admin dihapus dan diganti menjadi fitur follow thread oleh user.

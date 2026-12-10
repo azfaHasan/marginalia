@@ -31,7 +31,8 @@ fun HomeScreen(
     isLoggedIn: Boolean = false,
     onNavigateToRegister: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
-    onLogoutClick: () -> Unit = {} // Tambahkan parameter ini
+    onLogoutClick: () -> Unit = {}, // Tambahkan parameter ini
+    authenticatedAccountContent: (@Composable () -> Unit)? = null
 ) {
     var selectedTab by remember { mutableStateOf(HomeTab.Beranda) }
 
@@ -65,6 +66,8 @@ fun HomeScreen(
                             onRegisterClick = onNavigateToRegister,
                             onLoginClick = onNavigateToLogin
                         )
+                    } else if (authenticatedAccountContent != null) {
+                        authenticatedAccountContent()
                     } else {
                         // Tampil HANYA jika user sudah terautentikasi
                         Box(
