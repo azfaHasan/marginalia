@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -126,17 +127,17 @@ fun BookSearchContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 12.dp, bottom = 8.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 14.dp)
             ) {
                 SearchInput(
                     query = query,
                     onQueryChange = onQueryChange,
                     onBackClick = onBackClick
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SearchDropdown(
                         label = "Genre",
@@ -156,18 +157,16 @@ fun BookSearchContent(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = 2.dp,
-                    bottom = 16.dp
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 18.dp,
+                    bottom = 24.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "results_header") {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 2.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -175,14 +174,14 @@ fun BookSearchContent(
                             text = "Hasil Pencarian",
                             fontFamily = IbmPlexSerifFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
+                            fontSize = 20.sp,
                             color = DeepNavyText
                         )
                         Text(
                             text = "${results.size} buku",
                             fontFamily = InterFamily,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = DarkGray
                         )
                     }
@@ -194,7 +193,7 @@ fun BookSearchContent(
                             text = "Tidak ada buku yang cocok dengan pencarian ini.",
                             fontFamily = InterFamily,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             color = DarkGray,
                             modifier = Modifier.padding(vertical = 12.dp)
                         )
@@ -224,7 +223,7 @@ private fun SearchInput(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(38.dp),
+            .heightIn(min = 48.dp),
         shape = RoundedCornerShape(50),
         color = OffWhiteSurface,
         border = BorderStroke(1.dp, PrimaryPeach),
@@ -232,12 +231,14 @@ private fun SearchInput(
         tonalElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 onClick = onBackClick,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(28.dp),
                 shape = RoundedCornerShape(50),
                 color = Color.Transparent
             ) {
@@ -246,11 +247,11 @@ private fun SearchInput(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Kembali",
                         tint = DeepNavyText,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
@@ -258,7 +259,7 @@ private fun SearchInput(
                 textStyle = TextStyle(
                     fontFamily = InterFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
+                    fontSize = 14.sp,
                     color = DeepNavyText
                 ),
                 cursorBrush = SolidColor(PrimaryPeach),
@@ -270,7 +271,7 @@ private fun SearchInput(
                                 text = "Cari judul buku atau penulis...",
                                 fontFamily = InterFamily,
                                 fontWeight = FontWeight.Medium,
-                                fontSize = 11.sp,
+                                fontSize = 14.sp,
                                 color = DarkGray,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -303,14 +304,16 @@ private fun SearchDropdown(
             tonalElevation = 0.dp
         ) {
             Row(
-                modifier = Modifier.padding(start = 9.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "$label: $selected",
                     fontFamily = InterFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
+                    fontSize = 13.sp,
                     color = DeepNavyText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -319,7 +322,7 @@ private fun SearchDropdown(
                     imageVector = Icons.Rounded.ArrowDropDown,
                     contentDescription = "Pilih $label",
                     tint = DarkGray,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -333,7 +336,7 @@ private fun SearchDropdown(
                         Text(
                             text = option,
                             fontFamily = InterFamily,
-                            fontSize = 13.sp
+                            fontSize = 14.sp
                         )
                     },
                     onClick = {
@@ -363,7 +366,7 @@ private fun SearchBookCard(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = OffWhiteSurface,
         border = BorderStroke(1.dp, CardBorderColor),
         shadowElevation = 0.dp,
@@ -372,63 +375,64 @@ private fun SearchBookCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top
         ) {
             Box(
                 modifier = Modifier
-                    .width(52.dp)
-                    .height(76.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .width(92.dp)
+                    .height(132.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(CoverPlaceholderColor)
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = book.title,
                     fontFamily = IbmPlexSerifFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
                     color = DeepNavyText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = details,
                     fontFamily = InterFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 9.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = DarkGray,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "“${book.excerpt}”",
                     fontFamily = InterFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 9.sp,
-                    lineHeight = 12.sp,
-                    color = DeepNavyText,
-                    maxLines = 2,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = DeepNavyText.copy(alpha = 0.9f),
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
                         tint = RatingColor,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "$rating · ${book.reviewCount} ulasan · ${book.threadCount} thread",
                         fontFamily = InterFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 8.sp,
+                        fontSize = 12.5.sp,
                         color = AccentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -439,7 +443,7 @@ private fun SearchBookCard(
     }
 }
 
-@Preview(name = "Book Search Screen", showBackground = true, widthDp = 260, heightDp = 600)
+@Preview(name = "Book Search Screen", showBackground = true, widthDp = 390, heightDp = 860)
 @Composable
 private fun BookSearchScreenPreview() {
     MarginaliaTheme {
