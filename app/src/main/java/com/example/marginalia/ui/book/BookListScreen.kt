@@ -23,9 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.marginalia.ui.auth.AuthViewModel
 import com.example.marginalia.ui.navigation.BottomNavBar
 import com.example.marginalia.ui.navigation.NavTabEnum
 import com.example.marginalia.ui.theme.DarkGray
@@ -55,6 +59,7 @@ import com.example.marginalia.ui.theme.IbmPlexSerifFamily
 import com.example.marginalia.ui.theme.InterFamily
 import com.example.marginalia.ui.theme.MarginaliaTheme
 import com.example.marginalia.ui.theme.OffWhiteSurface
+import com.example.marginalia.ui.theme.PrimaryPeach
 import com.example.marginalia.ui.theme.SecondaryCream
 import com.example.marginalia.ui.theme.TertiaryTerracotta
 import java.util.Locale
@@ -68,20 +73,25 @@ private val RatingStarColor = Color(0xFFC26A38)
 @Composable
 fun BookListScreen(
     viewModel: BookViewModel = viewModel(),
+    authViewModel: AuthViewModel = viewModel(),
     selectedTab: NavTabEnum = NavTabEnum.Beranda,
     onTabClick: (NavTabEnum) -> Unit = {},
     onBookClick: (BookItem) -> Unit = {},
+    onAddBookClick: () -> Unit = {},
     onSeeMoreReadingListClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
 
     BookListContent(
         uiState = uiState,
+        isAdmin = authUiState.currentProfile?.role == "admin",
         selectedTab = selectedTab,
         onTabClick = onTabClick,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onClearSearch = viewModel::clearSearch,
         onBookClick = onBookClick,
+        onAddBookClick = onAddBookClick,
         onSeeMoreReadingListClick = onSeeMoreReadingListClick
     )
 }
@@ -89,11 +99,13 @@ fun BookListScreen(
 @Composable
 fun BookListContent(
     uiState: BookListUiState,
+    isAdmin: Boolean = false,
     selectedTab: NavTabEnum = NavTabEnum.Beranda,
     onTabClick: (NavTabEnum) -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onClearSearch: () -> Unit = {},
     onBookClick: (BookItem) -> Unit = {},
+    onAddBookClick: () -> Unit = {},
     onSeeMoreReadingListClick: () -> Unit = {}
 ) {
     Scaffold(
@@ -122,6 +134,36 @@ fun BookListContent(
                     onQueryChange = onSearchQueryChange,
                     onClearClick = onClearSearch
                 )
+            }
+
+            if (isAdmin) {
+                item(key = "add_book_action") {
+                    Button(
+                        onClick = onAddBookClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp)
+                            .height(72.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PrimaryPeach,
+                            contentColor = DeepNavyText
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Tambah Buku",
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp
+                        )
+                    }
+                }
             }
 
             if (uiState.searchQuery.isBlank()) {

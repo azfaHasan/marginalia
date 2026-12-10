@@ -24,10 +24,14 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -35,9 +39,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.marginalia.ui.auth.AuthViewModel
 import com.example.marginalia.ui.theme.DarkGray
 import com.example.marginalia.ui.theme.DeepNavyText
 import com.example.marginalia.ui.theme.IbmPlexSerifFamily
@@ -63,13 +72,16 @@ private val GenreChipTextColor = Color(0xFF3D1F0E)
 private val AccentAmberBrown = Color(0xFF92441E)
 private val RatingStarColor = Color(0xFFC26A38)
 private val SavedReadingListColor = Color(0xFFC87D55)
+private val DeleteActionColor = Color(0xFFC62828)
 
 @Composable
 fun BookDetailScreen(
     bookId: String? = null,
     viewModel: BookViewModel = viewModel(),
     onBackClick: () -> Unit = {},
-    onThreadClick: (BookItem) -> Unit = {}
+    onThreadClick: (BookItem) -> Unit = {},
+    authViewModel: AuthViewModel = viewModel(),
+    onEditBookClick: (BookItem) -> Unit = {}
 ) {
     LaunchedEffect(bookId) {
         if (bookId != null) {
@@ -78,9 +90,15 @@ fun BookDetailScreen(
     }
 
     val detailUiState by viewModel.detailUiState.collectAsStateWithLifecycle()
+    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(detailUiState.isDeleted) {
+        if (detailUiState.isDeleted) onBackClick()
+    }
 
     BookDetailContent(
         uiState = detailUiState,
+        isAdmin = authUiState.currentProfile?.role == "admin",
         onBackClick = onBackClick,
         onToggleReadingList = {
             detailUiState.book?.let { book ->
@@ -89,7 +107,9 @@ fun BookDetailScreen(
         },
         onThreadClick = {
             detailUiState.book?.let(onThreadClick)
-        }
+        },
+        onEditBookClick = { book -> onEditBookClick(book) },
+        onDeleteBookClick = { book -> viewModel.deleteBook(book.id) }
     )
 }
 
@@ -98,9 +118,13 @@ fun BookDetailContent(
     uiState: BookDetailUiState,
     onBackClick: () -> Unit = {},
     onToggleReadingList: () -> Unit = {},
-    onThreadClick: () -> Unit = {}
+    onThreadClick: () -> Unit = {},
+    isAdmin: Boolean = false,
+    onEditBookClick: (BookItem) -> Unit = {},
+    onDeleteBookClick: (BookItem) -> Unit = {}
 ) {
     val book = uiState.book
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = SecondaryCream
@@ -164,6 +188,16 @@ fun BookDetailContent(
                 Spacer(modifier = Modifier.height(18.dp))
             }
 
+            if (isAdmin) {
+                item(key = "admin_actions") {
+                    BookAdminActionsRow(
+                        onEditClick = { onEditBookClick(book) },
+                        onDeleteClick = { showDeleteConfirmation = true }
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
+            }
+
             item(key = "action_buttons") {
                 BookActionButtonsRow(
                     isInReadingList = uiState.isInReadingList,
@@ -183,6 +217,166 @@ fun BookDetailContent(
                 // TODO: Implementasi bagian Ulasan Pembaca (tulis ulasan, rating, edit/hapus, dan daftar ulasan)
                 BookReviewsTodoSection()
             }
+        }
+
+        if (showDeleteConfirmation) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!uiState.isDeleting) showDeleteConfirmation = false
+                },
+                icon = {
+                    Surface(
+                        modifier = Modifier.size(48.dp),
+                        shape = CircleShape,
+                        color = Color(0xFFFFF8F3),
+                        border = BorderStroke(1.dp, ButtonBorderColor)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = DeleteActionColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                },
+                title = {
+                    Text(
+                        text = "Hapus Buku Ini?",
+                        fontFamily = IbmPlexSerifFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = DeepNavyText,
+                        textAlign = TextAlign.Center
+                    )
+                },
+                text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Buku “${book.title}” beserta seluruh ulasan dan thread terkait akan dihapus permanen dari katalog Marginalia.",
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = DarkGray,
+                            textAlign = TextAlign.Center
+                        )
+                        uiState.deleteError?.let { error ->
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = error,
+                                color = DeleteActionColor,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showDeleteConfirmation = false },
+                            enabled = !uiState.isDeleting,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, ButtonBorderColor),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = OffWhiteSurface,
+                                contentColor = DeepNavyText
+                            )
+                        ) {
+                            Text(
+                                text = "Batal",
+                                fontFamily = InterFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Button(
+                            onClick = { onDeleteBookClick(book) },
+                            enabled = !uiState.isDeleting,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = DeleteActionColor,
+                                contentColor = OffWhiteSurface
+                            )
+                        ) {
+                            if (!uiState.isDeleting) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = if (uiState.isDeleting) "Menghapus..." else "Hapus",
+                                fontFamily = InterFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(24.dp),
+                containerColor = OffWhiteSurface,
+                tonalElevation = 4.dp
+            )
+        }
+    }
+}
+
+@Composable
+private fun BookAdminActionsRow(
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)
+    ) {
+        BookAdminActionButton(
+            icon = Icons.Rounded.Edit,
+            contentDescription = "Edit buku",
+            tint = DeepNavyText,
+            onClick = onEditClick
+        )
+        BookAdminActionButton(
+            icon = Icons.Rounded.Delete,
+            contentDescription = "Hapus buku",
+            tint = DeleteActionColor,
+            onClick = onDeleteClick
+        )
+    }
+}
+
+@Composable
+private fun BookAdminActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(64.dp),
+        shape = CircleShape,
+        color = OffWhiteSurface,
+        border = BorderStroke(1.dp, ButtonBorderColor),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(24.dp)
+            )
         }
     }
 }
