@@ -6,6 +6,7 @@ import com.example.marginalia.data.repository.BookRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -15,27 +16,32 @@ data class BookItem(
     val author: String,
     val genres: List<String>,
     val excerpt: String,
-    val rating: Double,
-    val reviewCount: Int,
-    val threadCount: Int,
+    val rating: Double?,
+    val reviewCount: Int?,
+    val threadCount: Int?,
     val pageCount: Int = 0,
     val publishYear: Int = 0,
     val synopsis: String = "",
-    val coverUrl: String? = null
+    val coverUrl: String? = null,
+    val createdAt: String? = null
 )
 
 data class BookListUiState(
     val searchQuery: String = "",
+    val catalogBooks: List<BookItem> = emptyList(),
     val readingListBooks: List<BookItem> = emptyList(),
     val popularBooks: List<BookItem> = emptyList(),
-    val newlyUploadedBooks: List<BookItem> = emptyList()
+    val newlyUploadedBooks: List<BookItem> = emptyList(),
+    val isCatalogLoading: Boolean = true,
+    val isReadingListLoading: Boolean = true,
+    val catalogError: String? = null,
+    val readingListError: String? = null,
 ) {
     val searchResults: List<BookItem>
         get() {
             val query = searchQuery.trim()
             if (query.isEmpty()) return emptyList()
-            val allBooks = (readingListBooks + popularBooks + newlyUploadedBooks).distinctBy { it.id }
-            return allBooks.filter { book ->
+            return catalogBooks.filter { book ->
                 book.title.contains(query, ignoreCase = true) ||
                     book.author.contains(query, ignoreCase = true) ||
                     book.genres.any { it.contains(query, ignoreCase = true) }
@@ -45,6 +51,8 @@ data class BookListUiState(
 
 data class BookDetailUiState(
     val book: BookItem? = null,
+    val isLoading: Boolean = false,
+    val error: String? = null,
     val isInReadingList: Boolean = false,
     val isDeleting: Boolean = false,
     val deleteError: String? = null,
@@ -153,9 +161,12 @@ object BookDummyData {
     )
 
     fun createSampleUiState(): BookListUiState = BookListUiState(
+        catalogBooks = (readingList + popularThisWeek + newlyUploaded).distinctBy { it.id },
         readingListBooks = readingList,
         popularBooks = popularThisWeek,
-        newlyUploadedBooks = newlyUploaded
+        newlyUploadedBooks = newlyUploaded,
+        isCatalogLoading = false,
+        isReadingListLoading = false,
     )
 }
 
@@ -163,20 +174,19 @@ class BookViewModel(
     private val repository: BookRepository = BookRepository(),
 ) : ViewModel() {
     private val deletedBookIds = mutableSetOf<String>()
-    private val allBooksCatalog: List<BookItem> =
-        (BookDummyData.readingList + BookDummyData.popularThisWeek + BookDummyData.newlyUploaded)
-            .distinctBy { it.id }
+    private var catalogLoadJob: Job? = null
+    private var readingListLoadJob: Job? = null
+    private var readingListBookIds: Set<String> = emptySet()
 
-    private val _uiState = MutableStateFlow(BookDummyData.createSampleUiState())
+    private val _uiState = MutableStateFlow(BookListUiState())
     val uiState: StateFlow<BookListUiState> = _uiState.asStateFlow()
 
-    private val _detailUiState = MutableStateFlow(
-        BookDetailUiState(
-            book = BookDummyData.readingList.firstOrNull(),
-            isInReadingList = BookDummyData.readingList.isNotEmpty()
-        )
-    )
+    private val _detailUiState = MutableStateFlow(BookDetailUiState())
     val detailUiState: StateFlow<BookDetailUiState> = _detailUiState.asStateFlow()
+
+    init {
+        loadBooks()
+    }
 
     fun onSearchQueryChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
@@ -187,7 +197,67 @@ class BookViewModel(
     }
 
     fun loadBooks() {
-        // TODO: Fetch book records from the Supabase `books` table and publish them to uiState.
+        catalogLoadJob?.cancel()
+        readingListLoadJob?.cancel()
+        readingListBookIds = emptySet()
+        _uiState.update {
+            it.copy(
+                isCatalogLoading = true,
+                isReadingListLoading = true,
+                catalogError = null,
+                readingListError = null,
+            )
+        }
+
+        catalogLoadJob = viewModelScope.launch {
+            repository.getBooks().fold(
+                onSuccess = { books ->
+                    val catalog = books
+                        .filterNot { it.id in deletedBookIds }
+                        .sortedByDescending { it.createdAt.orEmpty() }
+                    _uiState.update { state ->
+                        state.copy(
+                            catalogBooks = catalog,
+                            readingListBooks = catalog.filter { it.id in readingListBookIds },
+                            newlyUploadedBooks = catalog,
+                            isCatalogLoading = false,
+                            catalogError = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isCatalogLoading = false,
+                            catalogError = error.message ?: "Katalog buku gagal dimuat.",
+                        )
+                    }
+                },
+            )
+        }
+
+        readingListLoadJob = viewModelScope.launch {
+            repository.getReadingListBookIds().fold(
+                onSuccess = { bookIds ->
+                    readingListBookIds = bookIds
+                    _uiState.update { state ->
+                        state.copy(
+                            readingListBooks = state.catalogBooks.filter { it.id in bookIds },
+                            isReadingListLoading = false,
+                            readingListError = null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isReadingListLoading = false,
+                            readingListError = error.message ?: "Daftar baca gagal dimuat.",
+                        )
+                    }
+                },
+            )
+        }
     }
 
     fun createBook(book: BookItem) {
@@ -206,8 +276,10 @@ class BookViewModel(
             repository.deleteBook(bookId).fold(
                 onSuccess = {
                     deletedBookIds.add(bookId)
+                    readingListBookIds = readingListBookIds - bookId
                     _uiState.update { state ->
                         state.copy(
+                            catalogBooks = state.catalogBooks.filterNot { it.id == bookId },
                             readingListBooks = state.readingListBooks.filterNot { it.id == bookId },
                             popularBooks = state.popularBooks.filterNot { it.id == bookId },
                             newlyUploadedBooks = state.newlyUploadedBooks.filterNot { it.id == bookId },
@@ -236,28 +308,29 @@ class BookViewModel(
     }
 
     fun selectBook(bookId: String) {
-        val allBooks = (
-            _uiState.value.readingListBooks +
-                _uiState.value.popularBooks +
-                _uiState.value.newlyUploadedBooks +
-                allBooksCatalog
-            ).distinctBy { it.id }
-            .filterNot { it.id in deletedBookIds }
-        val selectedBook = allBooks.find { it.id == bookId }
-        val inReadingList = _uiState.value.readingListBooks.any { it.id == bookId }
-        _detailUiState.value = BookDetailUiState(
-            book = selectedBook,
-            isInReadingList = inReadingList
-        )
+        _detailUiState.value = BookDetailUiState(isLoading = true)
+        viewModelScope.launch {
+            repository.getBookById(bookId).fold(
+                onSuccess = { book ->
+                    _detailUiState.value = BookDetailUiState(
+                        book = book?.takeUnless { it.id in deletedBookIds },
+                        error = if (book == null) "Buku tidak ditemukan." else null,
+                        isInReadingList = bookId in readingListBookIds,
+                    )
+                },
+                onFailure = { error ->
+                    _detailUiState.value = BookDetailUiState(
+                        error = error.message ?: "Buku gagal dimuat.",
+                    )
+                },
+            )
+        }
     }
 
     fun toggleReadingList(bookId: String) {
-        val targetBook = (
-            _uiState.value.readingListBooks +
-                _uiState.value.popularBooks +
-                _uiState.value.newlyUploadedBooks +
-                allBooksCatalog
-            ).find { it.id == bookId } ?: return
+        val targetBook = _uiState.value.catalogBooks.find { it.id == bookId }
+            ?: _detailUiState.value.book?.takeIf { it.id == bookId }
+            ?: return
 
         _uiState.update { state ->
             val exists = state.readingListBooks.any { it.id == bookId }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -138,13 +139,19 @@ fun BookDetailContent(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Buku tidak ditemukan",
-                        fontFamily = IbmPlexSerifFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = DeepNavyText
-                    )
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator()
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("Memuat buku...", fontFamily = InterFamily, color = DarkGray)
+                    } else {
+                        Text(
+                            text = uiState.error ?: "Buku tidak ditemukan.",
+                            fontFamily = IbmPlexSerifFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = DeepNavyText
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
                         onClick = onBackClick,
@@ -412,7 +419,12 @@ private fun BookHeaderSection(
     book: BookItem,
     modifier: Modifier = Modifier
 ) {
-    val formattedRating = String.format(Locale.US, "%.1f", book.rating).replace('.', ',')
+    val formattedRating = book.rating?.let { String.format(Locale.US, "%.1f", it).replace('.', ',') }
+    val bookMetrics = buildList {
+        formattedRating?.let(::add)
+        book.reviewCount?.let { add("$it ulasan") }
+        book.threadCount?.let { add("$it thread") }
+    }.joinToString(" · ")
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -478,25 +490,28 @@ private fun BookHeaderSection(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Star,
-                    contentDescription = null,
-                    tint = RatingStarColor,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "$formattedRating · ${book.reviewCount} ulasan · ${book.threadCount} thread",
-                    fontFamily = InterFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.5.sp,
-                    color = AccentAmberBrown,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+            if (bookMetrics.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (formattedRating != null) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = RatingStarColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = bookMetrics,
+                        fontFamily = InterFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        color = AccentAmberBrown,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -528,7 +543,7 @@ private fun GenreChip(
 @Composable
 private fun BookActionButtonsRow(
     isInReadingList: Boolean,
-    threadCount: Int,
+    threadCount: Int?,
     onToggleReadingList: () -> Unit,
     onThreadClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -589,7 +604,7 @@ private fun BookActionButtonsRow(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Thread ($threadCount)",
+                text = threadCount?.let { "Thread ($it)" } ?: "Thread",
                 fontFamily = InterFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
@@ -605,7 +620,7 @@ private fun BookSynopsisSection(
     book: BookItem,
     modifier: Modifier = Modifier
 ) {
-    val synopsisText = book.synopsis.ifBlank { book.excerpt }
+    val synopsisText = book.synopsis.ifBlank { book.excerpt.ifBlank { "Sinopsis belum tersedia." } }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(

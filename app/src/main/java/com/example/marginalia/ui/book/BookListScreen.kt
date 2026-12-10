@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -29,11 +29,13 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -90,6 +92,7 @@ fun BookListScreen(
         onTabClick = onTabClick,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onClearSearch = viewModel::clearSearch,
+        onRetry = viewModel::loadBooks,
         onBookClick = onBookClick,
         onAddBookClick = onAddBookClick,
         onSeeMoreReadingListClick = onSeeMoreReadingListClick
@@ -104,6 +107,7 @@ fun BookListContent(
     onTabClick: (NavTabEnum) -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onClearSearch: () -> Unit = {},
+    onRetry: () -> Unit = {},
     onBookClick: (BookItem) -> Unit = {},
     onAddBookClick: () -> Unit = {},
     onSeeMoreReadingListClick: () -> Unit = {}
@@ -171,17 +175,24 @@ fun BookListContent(
                     sectionKey = "reading_list",
                     title = "Dari daftar bacamu",
                     books = uiState.readingListBooks,
+                    isLoading = uiState.isReadingListLoading || uiState.isCatalogLoading,
+                    error = uiState.readingListError ?: uiState.catalogError,
+                    emptyMessage = "Daftar bacamu masih kosong.",
                     topSpacing = 18,
                     actionLabel = "Lihat lebih banyak",
                     onActionClick = onSeeMoreReadingListClick,
+                    onRetry = onRetry,
                     onBookClick = onBookClick
                 )
 
+                // TODO: Implementasikan ranking populer setelah sumber metrik popularitas ditentukan.
                 bookSection(
                     sectionKey = "popular",
                     title = "Populer minggu ini",
                     books = uiState.popularBooks,
+                    emptyMessage = "Data popularitas buku belum tersedia.",
                     topSpacing = 22,
+                    onRetry = onRetry,
                     onBookClick = onBookClick
                 )
 
@@ -189,7 +200,11 @@ fun BookListContent(
                     sectionKey = "new_uploads",
                     title = "Baru di upload",
                     books = uiState.newlyUploadedBooks,
+                    isLoading = uiState.isCatalogLoading,
+                    error = uiState.catalogError,
+                    emptyMessage = "Belum ada buku di katalog.",
                     topSpacing = 22,
+                    onRetry = onRetry,
                     onBookClick = onBookClick
                 )
             } else {
@@ -200,8 +215,14 @@ fun BookListContent(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                if (results.isEmpty()) {
-                    item(key = "search_empty") {
+                when {
+                    uiState.isCatalogLoading -> item(key = "search_loading") {
+                        BookSectionLoading()
+                    }
+                    uiState.catalogError != null -> item(key = "search_error") {
+                        BookSectionError(uiState.catalogError, onRetry)
+                    }
+                    results.isEmpty() -> item(key = "search_empty") {
                         Text(
                             text = "Tidak ada buku yang cocok dengan \"${uiState.searchQuery}\".",
                             fontFamily = InterFamily,
@@ -211,16 +232,12 @@ fun BookListContent(
                             modifier = Modifier.padding(vertical = 12.dp)
                         )
                     }
-                } else {
-                    items(
+                    else -> itemsIndexed(
                         items = results,
-                        key = { "search_${it.id}" }
-                    ) { book ->
-                        BookCard(
-                            book = book,
-                            onClick = { onBookClick(book) }
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        key = { _, book -> "search_${book.id}" }
+                    ) { index, book ->
+                        BookCard(book = book, onClick = { onBookClick(book) })
+                        if (index < results.lastIndex) Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
             }
@@ -233,12 +250,14 @@ private fun LazyListScope.bookSection(
     title: String,
     books: List<BookItem>,
     topSpacing: Int,
+    isLoading: Boolean = false,
+    error: String? = null,
+    emptyMessage: String,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
+    onRetry: () -> Unit,
     onBookClick: (BookItem) -> Unit
 ) {
-    if (books.isEmpty()) return
-
     item(key = "${sectionKey}_header") {
         Spacer(modifier = Modifier.height(topSpacing.dp))
         BookSectionHeader(
@@ -249,17 +268,49 @@ private fun LazyListScope.bookSection(
         Spacer(modifier = Modifier.height(12.dp))
     }
 
-    items(
-        items = books,
-        key = { "${sectionKey}_${it.id}" }
-    ) { book ->
-        BookCard(
-            book = book,
-            onClick = { onBookClick(book) }
-        )
-        if (book != books.last()) {
-            Spacer(modifier = Modifier.height(12.dp))
+    when {
+        isLoading -> item(key = "${sectionKey}_loading") { BookSectionLoading() }
+        error != null -> item(key = "${sectionKey}_error") { BookSectionError(error, onRetry) }
+        books.isEmpty() -> item(key = "${sectionKey}_empty") {
+            Text(
+                text = emptyMessage,
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                color = DarkGray,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
         }
+        else -> itemsIndexed(
+            items = books,
+            key = { _, book -> "${sectionKey}_${book.id}" }
+        ) { index, book ->
+            BookCard(book = book, onClick = { onBookClick(book) })
+            if (index < books.lastIndex) Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun BookSectionLoading() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+        Spacer(modifier = Modifier.width(10.dp))
+        Text("Memuat buku...", fontFamily = InterFamily, fontSize = 13.sp, color = DarkGray)
+    }
+}
+
+@Composable
+private fun BookSectionError(error: String, onRetry: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(error, fontFamily = InterFamily, fontSize = 14.sp, color = DarkGray)
+        TextButton(onClick = onRetry) { Text("Coba lagi") }
     }
 }
 
@@ -394,7 +445,11 @@ private fun BookCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val formattedRating = String.format(Locale.US, "%.1f", book.rating).replace('.', ',')
+    val bookMetrics = buildList {
+        book.rating?.let { add(String.format(Locale.US, "%.1f", it).replace('.', ',')) }
+        book.reviewCount?.let { add("$it ulasan") }
+        book.threadCount?.let { add("$it thread") }
+    }.joinToString(" · ")
     val metaText = buildString {
         append(book.author)
         if (book.genres.isNotEmpty()) {
@@ -457,38 +512,42 @@ private fun BookCard(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                Text(
-                    text = "“${book.excerpt}”",
-                    fontFamily = InterFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = DeepNavyText.copy(alpha = 0.9f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = RatingStarColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                if (book.excerpt.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "$formattedRating · ${book.reviewCount} ulasan · ${book.threadCount} thread",
+                        text = "“${book.excerpt}”",
                         fontFamily = InterFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.5.sp,
-                        color = AccentAmberBrown,
-                        maxLines = 1,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = DeepNavyText.copy(alpha = 0.9f),
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                if (bookMetrics.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (book.rating != null) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = RatingStarColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = bookMetrics,
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.5.sp,
+                            color = AccentAmberBrown,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
