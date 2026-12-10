@@ -1,112 +1,165 @@
 package com.example.marginalia.ui.auth
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.marginalia.data.SignUpResult
-import com.example.marginalia.ui.theme.MarginaliaTheme
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.marginalia.ui.theme.*
 
-/** Halaman Daftar yang terhubung ke Supabase lewat [RegisterViewModel]. */
 @Composable
 fun RegisterScreen(
-    onRegistered: (SignUpResult) -> Unit,
-    onGoogleRegister: () -> Unit = {},
-    onGoToLogin: () -> Unit = {},
-    viewModel: RegisterViewModel = viewModel()
+    viewModel: AuthViewModel,
+    onRegisterSuccess: () -> Unit,
+    onNavigateToLogin: () -> Unit,
+    onNavigateBack: () -> Unit = {}
 ) {
-    RegisterContent(
-        state = viewModel.state,
-        onFullNameChange = viewModel::onFullNameChange,
-        onUsernameChange = viewModel::onUsernameChange,
-        onEmailChange = viewModel::onEmailChange,
-        onPasswordChange = viewModel::onPasswordChange,
-        onRegister = { viewModel.register(onRegistered) },
-        onGoogleRegister = onGoogleRegister,
-        onGoToLogin = onGoToLogin
-    )
-}
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
 
-@Composable
-fun RegisterContent(
-    state: RegisterUiState,
-    onFullNameChange: (String) -> Unit,
-    onUsernameChange: (String) -> Unit,
-    onEmailChange: (String) -> Unit,
-    onPasswordChange: (String) -> Unit,
-    onRegister: () -> Unit,
-    onGoogleRegister: () -> Unit,
-    onGoToLogin: () -> Unit
-) {
-    val enabled = !state.isLoading
-    AuthScaffold(
-        footer = {
-            SwitchAuthPrompt(
-                question = "Sudah punya akun?",
-                action = "Masuk",
-                onClick = onGoToLogin
+    val isPasswordEmpty = password.isEmpty()
+    val isPasswordPassed = remember(password) { AuthViewModel.isPasswordValid(password) }
+    val showPasswordWarning = !isPasswordEmpty && !isPasswordPassed
+
+    // Mapping warna border sesuai palet resmi
+    val passwordBorderColor = when {
+        isPasswordEmpty -> DarkGray             // #6E6868 (Default)
+        isPasswordPassed -> PrimaryPeach        // #E6A47D (PW Passed)
+        else -> TertiaryTerracotta              // #A35859 (PW Warning)
+    }
+
+    LaunchedEffect(uiState.isSuccess) {
+        if (uiState.isSuccess) onRegisterSuccess()
+    }
+
+    Scaffold(
+        containerColor = SecondaryCream,
+        topBar = {
+            AuthTopBar(title = "Daftar", onBackClick = onNavigateBack)
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(110.dp))
+
+            // Brand Logo Text (Heading 32 Bold - IBM Plex Serif)
+            Text(
+                text = "Marginalia",
+                style = MarginaliaTextStyles.Heading32Bold,
+                color = TertiaryTerracotta
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            MarginaliaTextField(
+                value = username,
+                onValueChange = { username = it; viewModel.clearError() },
+                placeholder = "Username"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            MarginaliaTextField(
+                value = email,
+                onValueChange = { email = it; viewModel.clearError() },
+                placeholder = "Email"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            MarginaliaTextField(
+                value = password,
+                onValueChange = { password = it; viewModel.clearError() },
+                placeholder = "Password",
+                isPassword = true,
+                borderColor = passwordBorderColor
+            )
+
+            // Teks Peringatan Password Real-Time
+            if (showPasswordWarning) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = AuthViewModel.PASSWORD_WARNING_MSG,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = TertiaryTerracotta,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Pesan Error Server
+            val serverError = uiState.errorMessage
+            if (serverError != null && serverError != AuthViewModel.PASSWORD_WARNING_MSG) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = serverError,
+                    fontFamily = InterFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    color = TertiaryTerracotta,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            MarginaliaPrimaryButton(
+                text = "Daftar",
+                isLoading = uiState.isLoading,
+                onClick = { viewModel.register(email, password, username) }
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Tautan ke Halaman Masuk
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.Medium,
+                            color = DeepNavyText,
+                            fontSize = 14.sp
+                        )
+                    ) {
+                        append("Sudah Memiliki Akun? ")
+                    }
+                    withStyle(
+                        SpanStyle(
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = DeepNavyText,
+                            fontSize = 14.sp,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    ) {
+                        append("Masuk")
+                    }
+                },
+                modifier = Modifier.clickable {
+                    viewModel.clearError()
+                    onNavigateToLogin()
+                }
             )
         }
-    ) {
-        BrandHeader()
-        AuthHeading(
-            title = "Buat akun baru",
-            subtitle = "Mulai bagikan bacaan, catatan tepi, dan ulasan Anda."
-        )
-        ErrorBanner(state.errorMessage)
-        AuthTextField(
-            label = "Nama lengkap",
-            value = state.fullName,
-            onValueChange = onFullNameChange,
-            placeholder = "Misal: Raka Pratama",
-            error = state.fullNameError,
-            enabled = enabled
-        )
-        AuthTextField(
-            label = "Nama pengguna",
-            value = state.username,
-            onValueChange = onUsernameChange,
-            placeholder = "@rakapratama",
-            error = state.usernameError,
-            enabled = enabled
-        )
-        AuthTextField(
-            label = "Email",
-            value = state.email,
-            onValueChange = onEmailChange,
-            placeholder = "nama@email.com",
-            keyboardType = KeyboardType.Email,
-            error = state.emailError,
-            enabled = enabled
-        )
-        PasswordField(
-            label = "Kata sandi",
-            value = state.password,
-            onValueChange = onPasswordChange,
-            placeholder = "Minimal 8 karakter",
-            error = state.passwordError,
-            enabled = enabled,
-            onDone = onRegister
-        )
-        Spacer(Modifier.height(4.dp))
-        PrimaryButton(text = "Buat Akun", onClick = onRegister, isLoading = state.isLoading)
-        OrDivider()
-        GoogleButton(text = "Daftar dengan Google", onClick = onGoogleRegister)
-    }
-}
-
-@Preview(showBackground = true, widthDp = 390, heightDp = 900)
-@Composable
-private fun RegisterScreenPreview() {
-    MarginaliaTheme {
-        RegisterContent(
-            state = RegisterUiState(),
-            onFullNameChange = {}, onUsernameChange = {}, onEmailChange = {}, onPasswordChange = {},
-            onRegister = {}, onGoogleRegister = {}, onGoToLogin = {}
-        )
     }
 }

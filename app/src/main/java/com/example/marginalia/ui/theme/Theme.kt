@@ -5,17 +5,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
 private val MarginaliaColors = lightColorScheme(
-    primary = Olive,
-    onPrimary = Paper,
-    secondary = OliveText,
-    onSecondary = Paper,
-    background = Cream,
-    onBackground = Ink,
-    surface = Paper,
-    onSurface = Ink,
-    onSurfaceVariant = InkMuted,
-    outline = FieldBorder,
-    outlineVariant = Line
+    primary = PrimaryPeach,
+    background = SecondaryCream,
+    onBackground = DeepNavyText,
+    surface = OffWhiteSurface,
+    tertiary = TertiaryTerracotta
 )
 
 /**
@@ -26,7 +20,7 @@ private val MarginaliaColors = lightColorScheme(
 fun MarginaliaTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = MarginaliaColors,
-        typography = Typography,
+        typography = MarginaliaTypography,
         content = content
     )
 }
