@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
@@ -440,10 +443,15 @@ private fun BookSectionHeader(
 }
 
 @Composable
-private fun BookCard(
+internal fun BookCard(
     book: BookItem,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shelfStatus: ReadingListStatus? = null,
+    isFavorite: Boolean? = null,
+    isUpdatingFavorite: Boolean = false,
+    favoriteError: String? = null,
+    onFavoriteClick: (() -> Unit)? = null,
 ) {
     val bookMetrics = buildList {
         book.rating?.let { add(String.format(Locale.US, "%.1f", it).replace('.', ',')) }
@@ -486,6 +494,33 @@ private fun BookCard(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
+                if (shelfStatus != null || isFavorite != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        shelfStatus?.let { ShelfStatusBadge(it) }
+                        if (isFavorite != null) {
+                            FavoriteBadge(
+                                isFavorite = isFavorite,
+                                isUpdating = isUpdatingFavorite,
+                                onClick = onFavoriteClick
+                            )
+                        }
+                    }
+                    favoriteError?.let { error ->
+                        Text(
+                            text = error,
+                            fontFamily = InterFamily,
+                            fontSize = 12.sp,
+                            color = Color(0xFFC62828),
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
                 Text(
                     text = book.title,
                     fontFamily = IbmPlexSerifFamily,
@@ -550,6 +585,89 @@ private fun BookCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ShelfStatusBadge(status: ReadingListStatus) {
+    val isFinished = status == ReadingListStatus.FINISHED
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (isFinished) Color(0xFFA85B58) else Color(0xFFFFEEE6),
+        border = if (isFinished) null else BorderStroke(1.dp, TertiaryTerracotta),
+    ) {
+        Text(
+            text = status.label,
+            fontFamily = InterFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            color = if (isFinished) OffWhiteSurface else DeepNavyText,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun FavoriteBadge(
+    isFavorite: Boolean,
+    isUpdating: Boolean,
+    onClick: (() -> Unit)?,
+) {
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            enabled = !isUpdating,
+            shape = RoundedCornerShape(50),
+            color = if (isFavorite) Color(0xFFFFEEE6) else Color.Transparent,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
+        ) {
+            FavoriteBadgeContent(
+                isFavorite = isFavorite,
+                isUpdating = isUpdating,
+                modifier = Modifier
+                    .widthIn(min = 44.dp)
+                    .heightIn(min = 44.dp)
+            )
+        }
+    } else {
+        FavoriteBadgeContent(isFavorite = isFavorite, isUpdating = isUpdating)
+    }
+}
+
+@Composable
+private fun FavoriteBadgeContent(
+    isFavorite: Boolean,
+    isUpdating: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(
+            horizontal = if (isFavorite) 8.dp else 10.dp,
+            vertical = 6.dp
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isUpdating) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = if (isFavorite) "Hapus dari favorit" else "Tambahkan ke favorit",
+                tint = if (isFavorite) AccentAmberBrown else DarkGray,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (isFavorite) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "Favorit",
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                color = AccentAmberBrown
+            )
         }
     }
 }

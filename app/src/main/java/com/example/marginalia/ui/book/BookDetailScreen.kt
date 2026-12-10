@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -31,7 +33,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -47,7 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -72,7 +80,7 @@ private val CoverPlaceholderColor = Color(0xFFFDEDE4)
 private val GenreChipTextColor = Color(0xFF3D1F0E)
 private val AccentAmberBrown = Color(0xFF92441E)
 private val RatingStarColor = Color(0xFFC26A38)
-private val SavedReadingListColor = Color(0xFFC87D55)
+private val SavedBookshelfColor = Color(0xFFC87D55)
 private val DeleteActionColor = Color(0xFFC62828)
 
 @Composable
@@ -101,9 +109,19 @@ fun BookDetailScreen(
         uiState = detailUiState,
         isAdmin = authUiState.currentProfile?.role == "admin",
         onBackClick = onBackClick,
-        onToggleReadingList = {
+        onSetReadingListStatus = { status ->
             detailUiState.book?.let { book ->
-                viewModel.toggleReadingList(book.id)
+                viewModel.setReadingListStatus(book.id, status)
+            }
+        },
+        onRemoveFromReadingList = {
+            detailUiState.book?.let { book ->
+                viewModel.removeBookFromReadingList(book.id)
+            }
+        },
+        onToggleFavorite = {
+            detailUiState.book?.let { book ->
+                viewModel.toggleFavorite(book.id)
             }
         },
         onThreadClick = {
@@ -118,7 +136,9 @@ fun BookDetailScreen(
 fun BookDetailContent(
     uiState: BookDetailUiState,
     onBackClick: () -> Unit = {},
-    onToggleReadingList: () -> Unit = {},
+    onSetReadingListStatus: (ReadingListStatus) -> Unit = {},
+    onRemoveFromReadingList: () -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
     onThreadClick: () -> Unit = {},
     isAdmin: Boolean = false,
     onEditBookClick: (BookItem) -> Unit = {},
@@ -126,6 +146,7 @@ fun BookDetailContent(
 ) {
     val book = uiState.book
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showBookshelfSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = SecondaryCream
@@ -186,7 +207,29 @@ fun BookDetailContent(
             )
         ) {
             item(key = "top_bar") {
-                BookDetailBackButton(onClick = onBackClick)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BookDetailBackButton(onClick = onBackClick)
+                    if (uiState.isInReadingList) {
+                        BookFavoriteButton(
+                            isFavorite = uiState.isFavorite,
+                            isUpdating = uiState.isUpdatingFavorite,
+                            onClick = onToggleFavorite
+                        )
+                    }
+                }
+                uiState.favoriteError?.let { error ->
+                    Text(
+                        text = error,
+                        fontFamily = InterFamily,
+                        fontSize = 12.sp,
+                        color = DeleteActionColor,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
@@ -208,10 +251,20 @@ fun BookDetailContent(
             item(key = "action_buttons") {
                 BookActionButtonsRow(
                     isInReadingList = uiState.isInReadingList,
+                    isUpdatingReadingListStatus = uiState.isUpdatingReadingListStatus,
                     threadCount = book.threadCount,
-                    onToggleReadingList = onToggleReadingList,
+                    onBookshelfClick = { showBookshelfSheet = true },
                     onThreadClick = onThreadClick
                 )
+                uiState.readingListStatusError?.let { error ->
+                    Text(
+                        text = error,
+                        fontFamily = InterFamily,
+                        fontSize = 12.sp,
+                        color = DeleteActionColor,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(22.dp))
             }
 
@@ -333,6 +386,22 @@ fun BookDetailContent(
                 tonalElevation = 4.dp
             )
         }
+
+        if (showBookshelfSheet) {
+            BookShelfModalBottomSheet(
+                selectedStatus = uiState.readingListStatus,
+                isUpdating = uiState.isUpdatingReadingListStatus,
+                onDismissRequest = { showBookshelfSheet = false },
+                onStatusSelected = { status ->
+                    onSetReadingListStatus(status)
+                    showBookshelfSheet = false
+                },
+                onRemoveFromShelf = {
+                    onRemoveFromReadingList()
+                    showBookshelfSheet = false
+                }
+            )
+        }
     }
 }
 
@@ -409,6 +478,36 @@ private fun BookDetailBackButton(
                 tint = DeepNavyText,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun BookFavoriteButton(
+    isFavorite: Boolean,
+    isUpdating: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = !isUpdating,
+        modifier = Modifier.size(48.dp),
+        shape = CircleShape,
+        color = if (isFavorite) Color(0xFFFFEEE6) else OffWhiteSurface,
+        border = BorderStroke(1.dp, CardBorderColor),
+        shadowElevation = 0.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (isUpdating) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Hapus dari favorit" else "Tambahkan ke favorit",
+                    tint = if (isFavorite) AccentAmberBrown else DarkGray,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }
@@ -543,8 +642,9 @@ private fun GenreChip(
 @Composable
 private fun BookActionButtonsRow(
     isInReadingList: Boolean,
+    isUpdatingReadingListStatus: Boolean,
     threadCount: Int?,
-    onToggleReadingList: () -> Unit,
+    onBookshelfClick: () -> Unit,
     onThreadClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -553,13 +653,14 @@ private fun BookActionButtonsRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Button(
-            onClick = onToggleReadingList,
+            onClick = onBookshelfClick,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp),
+            enabled = !isUpdatingReadingListStatus,
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (isInReadingList) SavedReadingListColor else PrimaryPeach,
+                containerColor = if (isInReadingList) SavedBookshelfColor else PrimaryPeach,
                 contentColor = OffWhiteSurface
             ),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
@@ -575,7 +676,7 @@ private fun BookActionButtonsRow(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (isInReadingList) "Di Reading List" else "Reading List",
+                text = if (isInReadingList) "Di Rak Buku" else "Rak Buku",
                 fontFamily = InterFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
@@ -610,6 +711,103 @@ private fun BookActionButtonsRow(
                 fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BookShelfModalBottomSheet(
+    selectedStatus: ReadingListStatus?,
+    isUpdating: Boolean,
+    onDismissRequest: () -> Unit,
+    onStatusSelected: (ReadingListStatus) -> Unit,
+    onRemoveFromShelf: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        containerColor = OffWhiteSurface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        BookShelfStatusOptions(
+            selectedStatus = selectedStatus,
+            isUpdating = isUpdating,
+            onStatusSelected = onStatusSelected,
+            onRemoveFromShelf = onRemoveFromShelf
+        )
+    }
+}
+
+@Composable
+private fun BookShelfStatusOptions(
+    selectedStatus: ReadingListStatus?,
+    isUpdating: Boolean,
+    onStatusSelected: (ReadingListStatus) -> Unit,
+    onRemoveFromShelf: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        ReadingListStatus.entries.forEach { status ->
+            Surface(
+                onClick = { onStatusSelected(status) },
+                enabled = !isUpdating,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = if (status == selectedStatus) Color(0xFFFFEEE6) else OffWhiteSurface,
+                border = BorderStroke(1.dp, CardBorderColor)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 40.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            append(status.label)
+                            withStyle(SpanStyle(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)) {
+                                append(" (${status.subtitle})")
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        fontFamily = InterFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = DeepNavyText
+                    )
+                    if (status == selectedStatus) {
+                        Icon(
+                            imageVector = Icons.Rounded.BookmarkAdded,
+                            contentDescription = "Status rak terpilih",
+                            tint = SavedBookshelfColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            onClick = onRemoveFromShelf,
+            enabled = !isUpdating,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = OffWhiteSurface
+        ) {
+            Text(
+                text = "Keluarkan dari Rak",
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                color = DeleteActionColor,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
             )
         }
     }
@@ -755,7 +953,7 @@ private fun BookDetailScreenPreview() {
     }
 }
 
-@Preview(name = "Book Detail Screen (In Reading List)", showBackground = true, widthDp = 390, heightDp = 860)
+@Preview(name = "Book Detail Screen (In Bookshelf)", showBackground = true, widthDp = 390, heightDp = 860)
 @Composable
 private fun BookDetailScreenSavedPreview() {
     MarginaliaTheme {
@@ -765,6 +963,44 @@ private fun BookDetailScreenSavedPreview() {
                 isInReadingList = true
             )
         )
+    }
+}
+
+@Preview(name = "Rak Buku", showBackground = true, widthDp = 390, heightDp = 420)
+@Composable
+private fun BookShelfModalBottomSheetPreview() {
+    MarginaliaTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFEAEAEA)) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = OffWhiteSurface,
+                    shadowElevation = 8.dp
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(width = 32.dp, height = 4.dp),
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFFE6DCD5)
+                            ) {}
+                        }
+                        BookShelfStatusOptions(
+                            selectedStatus = ReadingListStatus.READING,
+                            isUpdating = false,
+                            onStatusSelected = {},
+                            onRemoveFromShelf = {}
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

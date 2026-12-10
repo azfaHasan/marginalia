@@ -3,6 +3,7 @@ package com.example.marginalia.data.repository
 import com.example.marginalia.data.model.Profile
 import com.example.marginalia.data.remote.SupabaseClientProvider
 import com.example.marginalia.ui.book.BookItem
+import com.example.marginalia.ui.book.ReadingListStatus
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import kotlinx.serialization.SerialName
@@ -22,14 +23,80 @@ class BookRepository {
     }
 
     suspend fun getReadingListBookIds(): Result<Set<String>> = try {
+        Result.success(getReadingListEntries().getOrThrow().map { it.bookId }.toSet())
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    suspend fun getReadingListEntries(): Result<List<ReadingListEntry>> = try {
         val userId = supabase.auth.currentUserOrNull()?.id
-            ?: return Result.success(emptySet())
-        val bookIds = supabase.from("reading_list")
+            ?: return Result.success(emptyList())
+        val entries = supabase.from("reading_list")
             .select { filter { eq("user_id", userId) } }
             .decodeList<ReadingListRecord>()
-            .map { it.bookId }
-            .toSet()
-        Result.success(bookIds)
+            .map { ReadingListEntry(it.bookId, it.status, it.isFavorite, it.updatedAt) }
+        Result.success(entries)
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    suspend fun setReadingListFavorite(bookId: String, isFavorite: Boolean): Result<Unit> = try {
+        val userId = supabase.auth.currentUserOrNull()?.id
+            ?: error("Silakan masuk untuk mengubah favorit.")
+        supabase.from("reading_list").update(ReadingListFavoriteUpdate(isFavorite)) {
+            filter {
+                eq("user_id", userId)
+                eq("book_id", bookId)
+            }
+        }
+        Result.success(Unit)
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    suspend fun setReadingListStatus(bookId: String, status: ReadingListStatus): Result<Unit> = try {
+        val userId = supabase.auth.currentUserOrNull()?.id
+            ?: error("Silakan masuk untuk mengubah status rak.")
+        val existingEntry = supabase.from("reading_list")
+            .select {
+                filter {
+                    eq("user_id", userId)
+                    eq("book_id", bookId)
+                }
+            }
+            .decodeSingleOrNull<ReadingListRecord>()
+
+        if (existingEntry == null) {
+            supabase.from("reading_list").insert(
+                NewReadingListEntry(
+                    userId = userId,
+                    bookId = bookId,
+                    status = status.databaseValue,
+                )
+            )
+        } else {
+            supabase.from("reading_list").update(ReadingListStatusUpdate(status.databaseValue)) {
+                filter {
+                    eq("user_id", userId)
+                    eq("book_id", bookId)
+                }
+            }
+        }
+        Result.success(Unit)
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    suspend fun removeFromReadingList(bookId: String): Result<Unit> = try {
+        val userId = supabase.auth.currentUserOrNull()?.id
+            ?: error("Silakan masuk untuk mengubah rak buku.")
+        supabase.from("reading_list").delete {
+            filter {
+                eq("user_id", userId)
+                eq("book_id", bookId)
+            }
+        }
+        Result.success(Unit)
     } catch (error: Exception) {
         Result.failure(error)
     }
@@ -108,6 +175,13 @@ class BookRepository {
     }
 }
 
+data class ReadingListEntry(
+    val bookId: String,
+    val status: String,
+    val isFavorite: Boolean,
+    val updatedAt: String,
+)
+
 @Serializable
 internal data class BookRecord(
     val id: String,
@@ -146,6 +220,23 @@ private data class ReadingListRecord(
     val status: String,
     @SerialName("is_favorite") val isFavorite: Boolean,
     @SerialName("updated_at") val updatedAt: String,
+)
+
+@Serializable
+private data class ReadingListFavoriteUpdate(
+    @SerialName("is_favorite") val isFavorite: Boolean,
+)
+
+@Serializable
+private data class ReadingListStatusUpdate(
+    val status: String,
+)
+
+@Serializable
+private data class NewReadingListEntry(
+    @SerialName("user_id") val userId: String,
+    @SerialName("book_id") val bookId: String,
+    val status: String,
 )
 
 @Serializable
