@@ -6,33 +6,22 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.example.marginalia.data.AuthRepository
-import com.example.marginalia.data.SignUpResult
+import com.example.marginalia.ui.auth.AuthViewModel
+import com.example.marginalia.ui.auth.ForgotPasswordScreen
 import com.example.marginalia.ui.auth.LoginScreen
 import com.example.marginalia.ui.auth.RegisterScreen
 import com.example.marginalia.ui.home.HomeScreen
-import com.example.marginalia.ui.home.HomeTab
-import com.example.marginalia.ui.theme.Cream
 import com.example.marginalia.ui.theme.MarginaliaTheme
 import io.github.jan.supabase.auth.status.SessionStatus
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,9 +38,6 @@ class MainActivity : ComponentActivity() {
 private fun Context.toast(message: String, long: Boolean = false) =
     Toast.makeText(this, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 
-private fun Context.comingSoon(feature: String) = toast("$feature belum tersedia")
-
-
 private fun NavHostController.navigateClearingStack(route: String) {
     navigate(route) {
         popUpTo(graph.id) { inclusive = true }
@@ -60,67 +46,93 @@ private fun NavHostController.navigateClearingStack(route: String) {
 }
 
 @Composable
-private fun MarginaliaApp() {
-
-    var startDestination by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        val status = AuthRepository.sessionStatus.first { it !is SessionStatus.Initializing }
-        startDestination =
-            if (status is SessionStatus.Authenticated) NavDestination.Beranda else NavDestination.Masuk
-    }
-
-    val start = startDestination
-    if (start == null) {
-        Box(Modifier.fillMaxSize().background(Cream))
-        return
-    }
-
+private fun MarginaliaApp(
+    authViewModel: AuthViewModel = viewModel()
+) {
     val navController = rememberNavController()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
-    NavHost(navController = navController, startDestination = start) {
-        composable(NavDestination.Masuk) {
-            LoginScreen(
-                onLoginSuccess = { navController.navigateClearingStack(NavDestination.Beranda) },
-                onForgotPassword = { context.comingSoon("Lupa kata sandi") },
-                onGoogleLogin = { context.comingSoon("Masuk dengan Google") },
-                onGoToRegister = { navController.navigate(NavDestination.Daftar) { launchSingleTop = true } }
-            )
-        }
-        composable(NavDestination.Daftar) {
-            RegisterScreen(
-                onRegistered = { result ->
-                    when (result) {
-                        SignUpResult.SignedIn ->
-                            navController.navigateClearingStack(NavDestination.Beranda)
+    val sessionStatus by authViewModel.sessionStatus.collectAsStateWithLifecycle(
+        initialValue = SessionStatus.Initializing
+    )
+    val isLoggedIn = sessionStatus is SessionStatus.Authenticated
 
-                        SignUpResult.NeedsEmailConfirmation -> {
-                            context.toast("Akun dibuat. Cek email Anda untuk verifikasi, lalu masuk.", long = true)
-                            if (!navController.popBackStack(NavDestination.Masuk, inclusive = false)) {
-                                navController.navigateClearingStack(NavDestination.Masuk)
-                            }
-                        }
-                    }
+    NavHost(
+        navController = navController,
+        startDestination = NavDestination.Beranda
+    ) {
+        // 1. HALAMAN UTAMA (BERANDA + FOOTER NAVIGASI)
+        composable(NavDestination.Beranda) {
+            HomeScreen(
+                isLoggedIn = isLoggedIn,
+                onNavigateToRegister = {
+                    authViewModel.clearError()
+                    navController.navigate(NavDestination.Daftar) { launchSingleTop = true }
                 },
-                onGoogleRegister = { context.comingSoon("Daftar dengan Google") },
-                onGoToLogin = {
-                    if (!navController.popBackStack(NavDestination.Masuk, inclusive = false)) {
-                        navController.navigateClearingStack(NavDestination.Masuk)
-                    }
+                onNavigateToLogin = {
+                    authViewModel.clearError()
+                    navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
+                },
+                onLogoutClick = {
+                    authViewModel.logout()
+                    context.toast("Berhasil keluar dari akun")
                 }
             )
         }
-        composable(NavDestination.Beranda) {
-            HomeScreen(
-                onLogoutClick = {
-                    scope.launch {
-                        runCatching { AuthRepository.signOut() }
-                        navController.navigateClearingStack(NavDestination.Masuk)
+
+        // 2. HALAMAN MASUK (LOGIN)
+        composable(NavDestination.Masuk) {
+            LoginScreen(
+                viewModel = authViewModel,
+                onLoginSuccess = {
+                    navController.navigateClearingStack(NavDestination.Beranda)
+                },
+                onNavigateToRegister = {
+                    authViewModel.clearError()
+                    navController.navigate(NavDestination.Daftar) { launchSingleTop = true }
+                },
+                onForgotPasswordClick = {
+                    authViewModel.resetForgotPasswordState()
+                    navController.navigate(NavDestination.LupaKataSandi) { launchSingleTop = true }
+                },
+                onNavigateBack = {
+                    authViewModel.clearError()
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // 3. HALAMAN DAFTAR (REGISTER)
+        composable(NavDestination.Daftar) {
+            RegisterScreen(
+                viewModel = authViewModel,
+                onRegisterSuccess = {
+                    context.toast("Selamat datang di Marginalia!")
+                    navController.navigateClearingStack(NavDestination.Beranda)
+                },
+                onNavigateToLogin = {
+                    authViewModel.clearError()
+                    if (!navController.popBackStack(NavDestination.Masuk, inclusive = false)) {
+                        navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
                     }
                 },
-                onTabClick = { tab ->
-                    if (tab != HomeTab.Beranda) context.comingSoon("Halaman ${tab.label}")
+                onNavigateBack = {
+                    authViewModel.clearError()
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // 4. HALAMAN LUPA KATA SANDI (OTP RESET PASSWORD)
+        composable(NavDestination.LupaKataSandi) {
+            ForgotPasswordScreen(
+                viewModel = authViewModel,
+                onResetSuccess = {
+                    context.toast("Kata sandi berhasil diperbarui!", long = true)
+                    navController.navigateClearingStack(NavDestination.Beranda)
+                },
+                onNavigateBack = {
+                    navController.popBackStack()
                 }
             )
         }
