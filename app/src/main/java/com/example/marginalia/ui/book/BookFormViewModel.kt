@@ -28,12 +28,9 @@ class BookFormViewModel(
         title: String,
         author: String,
         synopsis: String,
-        coverUrl: String,
         genresInput: String,
         publishedYearInput: String,
         pageCountInput: String,
-        coverImage: ByteArray?,
-        coverExtension: String?,
         onSaved: () -> Unit
     ) {
         val cleanTitle = title.trim()
@@ -61,12 +58,9 @@ class BookFormViewModel(
                 title = cleanTitle,
                 author = cleanAuthor,
                 synopsis = synopsis,
-                coverUrl = coverUrl,
                 genres = genres,
                 publishedYear = publishedYear,
-                pageCount = pageCount,
-                coverImage = coverImage,
-                coverExtension = coverExtension
+                pageCount = pageCount
             ).fold(
                 onSuccess = {
                     _uiState.value = BookFormUiState()
