@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -25,10 +25,12 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,13 +65,6 @@ private val CoverPlaceholderColor = Color(0xFFFDEDE4)
 private val RatingColor = Color(0xFFC26A38)
 private val AccentColor = Color(0xFF92441E)
 
-private val SearchScreenBooks = listOf(
-    BookDummyData.readingList.first(),
-    BookDummyData.popularThisWeek[1],
-    BookDummyData.popularThisWeek[0],
-    BookDummyData.newlyUploaded[1]
-)
-
 @Composable
 fun BookSearchScreen(
     viewModel: BookViewModel = viewModel(),
@@ -81,7 +76,10 @@ fun BookSearchScreen(
     BookSearchContent(
         query = uiState.searchQuery,
         onQueryChange = viewModel::onSearchQueryChange,
-        books = SearchScreenBooks,
+        books = uiState.catalogBooks,
+        isLoading = uiState.isCatalogLoading,
+        error = uiState.catalogError,
+        onRetry = viewModel::loadBooks,
         onBackClick = onBackClick,
         onBookClick = onBookClick
     )
@@ -91,12 +89,15 @@ fun BookSearchScreen(
 fun BookSearchContent(
     query: String,
     onQueryChange: (String) -> Unit,
-    books: List<BookItem> = SearchScreenBooks,
+    books: List<BookItem> = emptyList(),
+    isLoading: Boolean = false,
+    error: String? = null,
+    onRetry: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onBookClick: (BookItem) -> Unit = {}
 ) {
     var selectedGenre by remember { mutableStateOf("Semua") }
-    var selectedSort by remember { mutableStateOf("Terpopuler") }
+    var selectedSort by remember { mutableStateOf("Terbaru") }
 
     val genres = remember(books) {
         listOf("Semua") + books.flatMap { it.genres }.distinct()
@@ -112,7 +113,7 @@ fun BookSearchContent(
         }
 
         when (selectedSort) {
-            "Rating tertinggi" -> matchingBooks.sortedByDescending { it.rating }
+            "Rating tertinggi" -> matchingBooks.sortedByDescending { it.rating ?: 0.0 }
             "Judul A-Z" -> matchingBooks.sortedBy { it.title.lowercase(Locale.ROOT) }
             else -> matchingBooks
         }
@@ -148,7 +149,7 @@ fun BookSearchContent(
                     SearchDropdown(
                         label = "Urutkan",
                         selected = selectedSort,
-                        options = listOf("Terpopuler", "Rating tertinggi", "Judul A-Z"),
+                        options = listOf("Terbaru", "Rating tertinggi", "Judul A-Z"),
                         onOptionSelected = { selectedSort = it }
                     )
                 }
@@ -162,7 +163,6 @@ fun BookSearchContent(
                     top = 18.dp,
                     bottom = 24.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "results_header") {
                     Row(
@@ -187,10 +187,27 @@ fun BookSearchContent(
                     }
                 }
 
-                if (results.isEmpty()) {
-                    item(key = "empty_results") {
+                when {
+                    isLoading -> item(key = "search_loading") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Memuat katalog buku...", fontFamily = InterFamily, fontSize = 13.sp, color = DarkGray)
+                        }
+                    }
+                    error != null -> item(key = "search_error") {
+                        Column {
+                            Text(error, fontFamily = InterFamily, fontSize = 14.sp, color = DarkGray)
+                            TextButton(onClick = onRetry) { Text("Coba lagi") }
+                        }
+                    }
+                    results.isEmpty() -> item(key = "empty_results") {
                         Text(
-                            text = "Tidak ada buku yang cocok dengan pencarian ini.",
+                            text = if (query.isBlank()) "Belum ada buku di katalog." else "Tidak ada buku yang cocok dengan pencarian ini.",
                             fontFamily = InterFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 14.sp,
@@ -198,15 +215,11 @@ fun BookSearchContent(
                             modifier = Modifier.padding(vertical = 12.dp)
                         )
                     }
-                } else {
-                    items(
+                    else -> itemsIndexed(
                         items = results,
-                        key = { it.id }
-                    ) { book ->
-                        SearchBookCard(
-                            book = book,
-                            onClick = { onBookClick(book) }
-                        )
+                        key = { _, book -> book.id }
+                    ) { _, book ->
+                        SearchBookCard(book = book, onClick = { onBookClick(book) })
                     }
                 }
             }
@@ -354,7 +367,11 @@ private fun SearchBookCard(
     book: BookItem,
     onClick: () -> Unit
 ) {
-    val rating = String.format(Locale.US, "%.1f", book.rating).replace('.', ',')
+    val bookMetrics = buildList {
+        book.rating?.let { add(String.format(Locale.US, "%.1f", it).replace('.', ',')) }
+        book.reviewCount?.let { add("$it ulasan") }
+        book.threadCount?.let { add("$it thread") }
+    }.joinToString(" · ")
     val details = buildString {
         append(book.author)
         if (book.genres.isNotEmpty()) {
@@ -408,35 +425,41 @@ private fun SearchBookCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "“${book.excerpt}”",
-                    fontFamily = InterFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = DeepNavyText.copy(alpha = 0.9f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = RatingColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                if (book.excerpt.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "$rating · ${book.reviewCount} ulasan · ${book.threadCount} thread",
+                        text = "“${book.excerpt}”",
                         fontFamily = InterFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.5.sp,
-                        color = AccentColor,
-                        maxLines = 1,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = DeepNavyText.copy(alpha = 0.9f),
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (bookMetrics.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (book.rating != null) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = RatingColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = bookMetrics,
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.5.sp,
+                            color = AccentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -449,8 +472,7 @@ private fun BookSearchScreenPreview() {
     MarginaliaTheme {
         BookSearchContent(
             query = "",
-            onQueryChange = {},
-            books = SearchScreenBooks
+            onQueryChange = {}
         )
     }
 }
