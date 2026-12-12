@@ -7,7 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -29,6 +31,7 @@ import com.example.marginalia.ui.profile.FavoriteBookPickerScreen
 import com.example.marginalia.ui.profile.ProfileScreen
 import com.example.marginalia.ui.profile.ProfileViewModel
 import com.example.marginalia.ui.theme.MarginaliaTheme
+import io.github.jan.supabase.auth.status.SessionStatus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,12 +64,24 @@ private fun MarginaliaApp(
     val navController = rememberNavController()
     val context = LocalContext.current
 
+    val sessionStatus by authViewModel.sessionStatus.collectAsStateWithLifecycle(
+        initialValue = SessionStatus.Initializing
+    )
+    val isLoggedIn = sessionStatus is SessionStatus.Authenticated
+
     val handleBottomTabClick: (NavTabEnum) -> Unit = { tab ->
         when (tab) {
             NavTabEnum.Beranda -> navController.navigateClearingStack(NavDestination.Beranda)
             NavTabEnum.DaftarBaca -> navController.navigate(NavDestination.DaftarBaca) { launchSingleTop = true }
             NavTabEnum.Thread -> context.toast("Halaman Thread belum tersedia")
-            NavTabEnum.Profil -> navController.navigate(NavDestination.Profil) { launchSingleTop = true }
+            NavTabEnum.Profil -> {
+                if (isLoggedIn) {
+                    navController.navigate(NavDestination.Profil) { launchSingleTop = true }
+                } else {
+                    authViewModel.clearError()
+                    navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
+                }
+            }
         }
     }
 
