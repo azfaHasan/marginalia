@@ -101,15 +101,16 @@ fun BookSearchContent(
     var selectedSort by remember { mutableStateOf("Terbaru") }
 
     val genres = remember(books) {
-        listOf("Semua") + books.flatMap { it.genres }.distinct()
+        listOf("Semua") + books.flatMap { it.genres }.distinct().map { it.label }
     }
     val results = remember(query, selectedGenre, selectedSort, books) {
         val matchingBooks = books.filter { book ->
             val matchesQuery = query.isBlank() ||
                 book.title.contains(query.trim(), ignoreCase = true) ||
                 book.author.contains(query.trim(), ignoreCase = true) ||
-                book.genres.any { it.contains(query.trim(), ignoreCase = true) }
-            val matchesGenre = selectedGenre == "Semua" || selectedGenre in book.genres
+                book.genres.any { it.label.contains(query.trim(), ignoreCase = true) }
+            val matchesGenre = selectedGenre == "Semua" ||
+                book.genres.any { it.label == selectedGenre }
             matchesQuery && matchesGenre
         }
 
@@ -385,7 +386,7 @@ private fun SearchBookCard(
         append(book.author)
         if (book.genres.isNotEmpty()) {
             append(" · ")
-            append(book.genres.joinToString(", "))
+            append(book.genres.joinToString(", ") { it.label })
         }
     }
 

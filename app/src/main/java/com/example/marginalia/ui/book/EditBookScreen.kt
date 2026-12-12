@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.marginalia.data.model.BookGenre
 import com.example.marginalia.ui.auth.AuthViewModel
 import com.example.marginalia.ui.profile.rememberLocalUriBitmap
 import com.example.marginalia.ui.profile.rememberRemoteImageBitmap
@@ -138,7 +139,7 @@ fun EditBookScreen(
                         title = values.title,
                         author = values.author,
                         synopsis = values.synopsis,
-                        genresInput = values.genres,
+                        genres = values.genres,
                         publishedYearInput = values.publishedYear,
                         pageCountInput = values.pageCount,
                         coverUri = values.coverUri,
@@ -182,7 +183,7 @@ private class BookFormValues(
     val title: String,
     val author: String,
     val synopsis: String,
-    val genres: String,
+    val genres: List<BookGenre>,
     val publishedYear: String,
     val pageCount: String,
     val coverUri: Uri?
@@ -200,7 +201,9 @@ private fun BookFormFields(
     var title by rememberSaveable(book?.id) { mutableStateOf(book?.title.orEmpty()) }
     var author by rememberSaveable(book?.id) { mutableStateOf(book?.author.orEmpty()) }
     var synopsis by rememberSaveable(book?.id) { mutableStateOf(book?.synopsis.orEmpty()) }
-    var genres by rememberSaveable(book?.id) { mutableStateOf(book?.genres?.joinToString(", ").orEmpty()) }
+    var genres by rememberSaveable(book?.id) {
+        mutableStateOf(book?.genres?.joinToString(",") { it.name }.orEmpty())
+    }
     var publishedYear by rememberSaveable(book?.id) {
         mutableStateOf(book?.publishYear?.takeIf { it > 0 }?.toString().orEmpty())
     }
@@ -324,12 +327,15 @@ private fun BookFormFields(
         }
         Button(
             onClick = {
+                val selectedGenres = genres.split(',')
+                    .map(String::trim)
+                    .mapNotNull { name -> BookGenre.entries.firstOrNull { it.name == name } }
                 onSave(
                     BookFormValues(
                         title = title,
                         author = author,
                         synopsis = synopsis,
-                        genres = genres,
+                        genres = selectedGenres,
                         publishedYear = publishedYear,
                         pageCount = pageCount,
                         coverUri = coverUri
@@ -436,7 +442,11 @@ private fun BookFormTextField(
 
 @Composable
 private fun BookGenresField(value: String, onValueChange: (String) -> Unit) {
-    val selectedGenres = value.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
+    val selectedGenreNames = value.split(',')
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .toSet()
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "Kategori / genre",
@@ -445,62 +455,56 @@ private fun BookGenresField(value: String, onValueChange: (String) -> Unit) {
             fontSize = 13.sp,
             color = DeepNavyText
         )
-        if (selectedGenres.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                selectedGenres.forEach { genre ->
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = GenreChipColor,
-                        border = BorderStroke(1.dp, FormBorderColor)
-                    ) {
-                        Text(
-                            text = genre,
-                            fontFamily = InterFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            color = GenreTextColor,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
-                    }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            BookGenre.entries.forEach { genre ->
+                val selected = genre.name in selectedGenreNames
+                Surface(
+                    onClick = {
+                        val updated = if (selected) {
+                            selectedGenreNames - genre.name
+                        } else {
+                            selectedGenreNames + genre.name
+                        }
+                        onValueChange(updated.joinToString(","))
+                    },
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) GenreChipColor else OffWhiteSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) PrimaryPeach else FormBorderColor
+                    )
+                ) {
+                    Text(
+                        text = genre.label,
+                        fontFamily = InterFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = if (selected) GenreTextColor else DeepNavyText,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
                 }
             }
         }
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = {
-                Text(
-                    "Contoh: Fiksi Sastra, Sejarah",
-                    fontFamily = InterFamily,
-                    fontSize = 14.sp,
-                    color = DarkGray.copy(alpha = 0.7f)
-                )
-            },
-            textStyle = TextStyle(
+        if (selectedGenreNames.isNotEmpty()) {
+            Text(
+                text = "${selectedGenreNames.size} genre dipilih",
                 fontFamily = InterFamily,
                 fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                color = DeepNavyText
-            ),
-            shape = RoundedCornerShape(10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = OffWhiteSurface,
-                unfocusedContainerColor = OffWhiteSurface,
-                focusedBorderColor = PrimaryPeach,
-                unfocusedBorderColor = FormBorderColor,
-                focusedTextColor = DeepNavyText,
-                unfocusedTextColor = DeepNavyText,
-                cursorColor = TertiaryTerracotta
-            ),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-        )
-        Text(
-            text = "Pisahkan beberapa kategori dengan koma.",
-            fontFamily = InterFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            color = DarkGray
-        )
+                fontSize = 12.sp,
+                color = DarkGray
+            )
+        } else {
+            Text(
+                text = "Pilih satu atau beberapa genre.",
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                color = DarkGray
+            )
+        }
     }
 }
 

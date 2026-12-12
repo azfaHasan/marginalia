@@ -1,6 +1,7 @@
 package com.example.marginalia.data.repository
 
 import com.example.marginalia.BuildConfig
+import com.example.marginalia.data.model.BookGenre
 import com.example.marginalia.data.model.Profile
 import com.example.marginalia.data.remote.SupabaseClientProvider
 import com.example.marginalia.ui.book.BookItem
@@ -242,7 +243,7 @@ internal fun BookRecord.toBookItem() = BookItem(
     id = id,
     title = title,
     author = author,
-    genres = genres,
+    genres = genres.mapNotNull(BookGenre::fromDatabase).distinct(),
     excerpt = synopsis.orEmpty().take(180),
     rating = null,
     reviewCount = null,

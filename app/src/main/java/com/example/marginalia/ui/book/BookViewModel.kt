@@ -2,6 +2,7 @@ package com.example.marginalia.ui.book
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.marginalia.data.model.BookGenre
 import com.example.marginalia.data.repository.BookRepository
 import com.example.marginalia.data.repository.ReadingListEntry
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,7 @@ data class BookItem(
     val id: String,
     val title: String,
     val author: String,
-    val genres: List<String>,
+    val genres: List<BookGenre>,
     val excerpt: String,
     val rating: Double?,
     val reviewCount: Int?,
@@ -45,7 +46,7 @@ data class BookListUiState(
             return catalogBooks.filter { book ->
                 book.title.contains(query, ignoreCase = true) ||
                     book.author.contains(query, ignoreCase = true) ||
-                    book.genres.any { it.contains(query, ignoreCase = true) }
+                    book.genres.any { it.label.contains(query, ignoreCase = true) }
             }
         }
 }

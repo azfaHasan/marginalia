@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.marginalia.data.model.BookGenre
 import com.example.marginalia.data.repository.BookRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +36,7 @@ class BookFormViewModel(
         title: String,
         author: String,
         synopsis: String,
-        genresInput: String,
+        genres: List<BookGenre>,
         publishedYearInput: String,
         pageCountInput: String,
         coverUri: Uri?,
@@ -64,7 +65,6 @@ class BookFormViewModel(
         }
         if (_uiState.value.isSaving) return
 
-        val genres = genresInput.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
         viewModelScope.launch {
             _uiState.value = BookFormUiState(isSaving = true)
             try {
@@ -84,7 +84,7 @@ class BookFormViewModel(
                     title = cleanTitle,
                     author = cleanAuthor,
                     synopsis = synopsis,
-                    genres = genres,
+                    genres = genres.map { it.label }.distinct(),
                     publishedYear = publishedYear,
                     pageCount = pageCount,
                     coverBytes = cover?.first,

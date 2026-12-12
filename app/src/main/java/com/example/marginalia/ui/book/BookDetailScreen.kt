@@ -549,7 +549,7 @@ private fun BookHeaderSection(
                     itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     book.genres.forEach { genre ->
-                        GenreChip(text = genre)
+                        GenreChip(text = genre.label)
                     }
                     if (book.pageCount > 0) {
                         Text(

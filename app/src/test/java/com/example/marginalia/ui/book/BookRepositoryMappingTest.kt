@@ -1,5 +1,6 @@
 package com.example.marginalia.ui.book
 
+import com.example.marginalia.data.model.BookGenre
 import com.example.marginalia.data.repository.BookRecord
 import com.example.marginalia.data.repository.toBookItem
 import org.junit.Assert.assertEquals
@@ -15,7 +16,7 @@ class BookRepositoryMappingTest {
             author = "Nadia",
             synopsis = "Catatan tentang kehidupan kota.",
             coverUrl = "https://example.test/cover.jpg",
-            genres = listOf("Esai", "Sosial"),
+            genres = listOf("Esai", "Sejarah"),
             publishedYear = 2024,
             pageCount = 180,
             createdAt = "2026-12-01T10:00:00Z",
@@ -24,7 +25,7 @@ class BookRepositoryMappingTest {
         assertEquals("b7f1f332-71ae-4cee-b34f-0c1ba9c4176d", book.id)
         assertEquals("Catatan tentang kehidupan kota.", book.synopsis)
         assertEquals("Catatan tentang kehidupan kota.", book.excerpt)
-        assertEquals(listOf("Esai", "Sosial"), book.genres)
+        assertEquals(listOf(BookGenre.POETRY_ESSAYS, BookGenre.HISTORY), book.genres)
         assertEquals("https://example.test/cover.jpg", book.coverUrl)
         assertEquals("2026-12-01T10:00:00Z", book.createdAt)
         assertNull(book.rating)
@@ -38,7 +39,7 @@ class BookRepositoryMappingTest {
             id = "book-uuid",
             title = "Catatan Kota",
             author = "Nadia Kusuma",
-            genres = listOf("Esai"),
+            genres = listOf(BookGenre.POETRY_ESSAYS),
             excerpt = "",
             rating = null,
             reviewCount = null,

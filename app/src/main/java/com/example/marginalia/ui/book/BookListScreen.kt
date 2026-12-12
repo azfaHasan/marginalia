@@ -374,7 +374,7 @@ internal fun BookCard(
         append(book.author)
         if (book.genres.isNotEmpty()) {
             append(" · ")
-            append(book.genres.joinToString(", "))
+            append(book.genres.joinToString(", ") { it.label })
         }
     }
 
