@@ -1,7 +1,6 @@
 package com.example.marginalia.ui.book
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,13 +31,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.marginalia.ui.profile.ProfileBookCover
 import com.example.marginalia.ui.theme.DarkGray
 import com.example.marginalia.ui.theme.DeepNavyText
 import com.example.marginalia.ui.theme.IbmPlexSerifFamily
@@ -61,7 +63,6 @@ import java.util.Locale
 
 private val SearchBorderColor = Color(0xFFE3D7CC)
 private val CardBorderColor = Color(0xFFECE0D4)
-private val CoverPlaceholderColor = Color(0xFFFDEDE4)
 private val RatingColor = Color(0xFFC26A38)
 private val AccentColor = Color(0xFF92441E)
 
@@ -218,8 +219,9 @@ fun BookSearchContent(
                     else -> itemsIndexed(
                         items = results,
                         key = { _, book -> book.id }
-                    ) { _, book ->
+                    ) { index, book ->
                         SearchBookCard(book = book, onClick = { onBookClick(book) })
+                        if (index < results.lastIndex) Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
             }
@@ -233,6 +235,11 @@ private fun SearchInput(
     onQueryChange: (String) -> Unit,
     onBackClick: () -> Unit
 ) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusRequester) {
+        focusRequester.requestFocus()
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -276,7 +283,9 @@ private fun SearchInput(
                     color = DeepNavyText
                 ),
                 cursorBrush = SolidColor(PrimaryPeach),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
@@ -395,12 +404,12 @@ private fun SearchBookCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Box(
-                modifier = Modifier
-                    .width(92.dp)
-                    .height(132.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CoverPlaceholderColor)
+            ProfileBookCover(
+                coverUrl = book.coverUrl,
+                title = book.title,
+                width = 92.dp,
+                height = 132.dp,
+                cornerRadius = 12.dp
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
