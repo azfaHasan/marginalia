@@ -23,6 +23,7 @@ import com.example.marginalia.ui.auth.LoginScreen
 import com.example.marginalia.ui.auth.RegisterScreen
 import com.example.marginalia.ui.book.BookDetailScreen
 import com.example.marginalia.ui.book.BookListScreen
+import com.example.marginalia.ui.book.BookSearchScreen
 import com.example.marginalia.ui.book.BookViewModel
 import com.example.marginalia.ui.book.ReadingListScreen
 import com.example.marginalia.ui.navigation.NavTabEnum
@@ -96,11 +97,24 @@ private fun MarginaliaApp(
                 authViewModel = authViewModel,
                 selectedTab = NavTabEnum.Beranda,
                 onTabClick = handleBottomTabClick,
+                onSearchClick = {
+                    navController.navigate(NavDestination.CariBuku) { launchSingleTop = true }
+                },
                 onBookClick = { book ->
                     navController.navigate(NavDestination.detailBukuRoute(book.id)) { launchSingleTop = true }
                 },
                 onSeeMoreReadingListClick = {
                     navController.navigate(NavDestination.DaftarBaca) { launchSingleTop = true }
+                }
+            )
+        }
+
+        composable(NavDestination.CariBuku) {
+            BookSearchScreen(
+                viewModel = bookViewModel,
+                onBackClick = { navController.popBackStack() },
+                onBookClick = { book ->
+                    navController.navigate(NavDestination.detailBukuRoute(book.id)) { launchSingleTop = true }
                 }
             )
         }

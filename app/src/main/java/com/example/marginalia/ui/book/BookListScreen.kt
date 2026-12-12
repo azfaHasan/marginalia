@@ -21,11 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Search
@@ -45,8 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +77,7 @@ fun BookListScreen(
     authViewModel: AuthViewModel = viewModel(),
     selectedTab: NavTabEnum = NavTabEnum.Beranda,
     onTabClick: (NavTabEnum) -> Unit = {},
+    onSearchClick: () -> Unit = {},
     onBookClick: (BookItem) -> Unit = {},
     onAddBookClick: () -> Unit = {},
     onSeeMoreReadingListClick: () -> Unit = {}
@@ -93,8 +90,7 @@ fun BookListScreen(
         isAdmin = authUiState.currentProfile?.role == "admin",
         selectedTab = selectedTab,
         onTabClick = onTabClick,
-        onSearchQueryChange = viewModel::onSearchQueryChange,
-        onClearSearch = viewModel::clearSearch,
+        onSearchClick = onSearchClick,
         onRetry = viewModel::loadBooks,
         onBookClick = onBookClick,
         onAddBookClick = onAddBookClick,
@@ -108,8 +104,7 @@ fun BookListContent(
     isAdmin: Boolean = false,
     selectedTab: NavTabEnum = NavTabEnum.Beranda,
     onTabClick: (NavTabEnum) -> Unit = {},
-    onSearchQueryChange: (String) -> Unit = {},
-    onClearSearch: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
     onRetry: () -> Unit = {},
     onBookClick: (BookItem) -> Unit = {},
     onAddBookClick: () -> Unit = {},
@@ -136,11 +131,7 @@ fun BookListContent(
             )
         ) {
             item(key = "search_bar") {
-                BookSearchBar(
-                    query = uiState.searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    onClearClick = onClearSearch
-                )
+                BookSearchBar(onClick = onSearchClick)
             }
 
             if (isAdmin) {
@@ -173,66 +164,31 @@ fun BookListContent(
                 }
             }
 
-            if (uiState.searchQuery.isBlank()) {
-                bookSection(
-                    sectionKey = "reading_list",
-                    title = "Dari daftar bacamu",
-                    books = uiState.readingListBooks,
-                    isLoading = uiState.isReadingListLoading || uiState.isCatalogLoading,
-                    error = uiState.readingListError ?: uiState.catalogError,
-                    emptyMessage = "Daftar bacamu masih kosong.",
-                    topSpacing = 18,
-                    actionLabel = "Lihat lebih banyak",
-                    onActionClick = onSeeMoreReadingListClick,
-                    onRetry = onRetry,
-                    onBookClick = onBookClick
-                )
+            bookSection(
+                sectionKey = "reading_list",
+                title = "Dari daftar bacamu",
+                books = uiState.readingListBooks,
+                isLoading = uiState.isReadingListLoading || uiState.isCatalogLoading,
+                error = uiState.readingListError ?: uiState.catalogError,
+                emptyMessage = "Daftar bacamu masih kosong.",
+                topSpacing = 18,
+                actionLabel = "Lihat lebih banyak",
+                onActionClick = onSeeMoreReadingListClick,
+                onRetry = onRetry,
+                onBookClick = onBookClick
+            )
 
-                bookSection(
-                    sectionKey = "new_uploads",
-                    title = "Baru di upload",
-                    books = uiState.newlyUploadedBooks,
-                    isLoading = uiState.isCatalogLoading,
-                    error = uiState.catalogError,
-                    emptyMessage = "Belum ada buku di katalog.",
-                    topSpacing = 22,
-                    onRetry = onRetry,
-                    onBookClick = onBookClick
-                )
-            } else {
-                val results = uiState.searchResults
-                item(key = "search_results_header") {
-                    Spacer(modifier = Modifier.height(18.dp))
-                    BookSectionHeader(title = "Hasil pencarian")
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                when {
-                    uiState.isCatalogLoading -> item(key = "search_loading") {
-                        BookSectionLoading()
-                    }
-                    uiState.catalogError != null -> item(key = "search_error") {
-                        BookSectionError(uiState.catalogError, onRetry)
-                    }
-                    results.isEmpty() -> item(key = "search_empty") {
-                        Text(
-                            text = "Tidak ada buku yang cocok dengan \"${uiState.searchQuery}\".",
-                            fontFamily = InterFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp,
-                            color = DarkGray,
-                            modifier = Modifier.padding(vertical = 12.dp)
-                        )
-                    }
-                    else -> itemsIndexed(
-                        items = results,
-                        key = { _, book -> "search_${book.id}" }
-                    ) { index, book ->
-                        BookCard(book = book, onClick = { onBookClick(book) })
-                        if (index < results.lastIndex) Spacer(modifier = Modifier.height(12.dp))
-                    }
-                }
-            }
+            bookSection(
+                sectionKey = "new_uploads",
+                title = "Baru di upload",
+                books = uiState.newlyUploadedBooks,
+                isLoading = uiState.isCatalogLoading,
+                error = uiState.catalogError,
+                emptyMessage = "Belum ada buku di katalog.",
+                topSpacing = 22,
+                onRetry = onRetry,
+                onBookClick = onBookClick
+            )
         }
     }
 }
@@ -308,12 +264,11 @@ private fun BookSectionError(error: String, onRetry: () -> Unit) {
 
 @Composable
 private fun BookSearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClearClick: () -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp),
@@ -336,48 +291,16 @@ private fun BookSearchBar(
                 modifier = Modifier.size(22.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    fontFamily = InterFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    color = DeepNavyText
-                ),
-                cursorBrush = SolidColor(TertiaryTerracotta),
-                modifier = Modifier.weight(1f),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = "Cari judul buku atau penulis...",
-                                fontFamily = InterFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
-                                color = DarkGray.copy(alpha = 0.8f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
+            Text(
+                text = "Cari judul buku atau penulis...",
+                fontFamily = InterFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                color = DarkGray.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = onClearClick,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Hapus pencarian",
-                        tint = DarkGray,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
         }
     }
 }
