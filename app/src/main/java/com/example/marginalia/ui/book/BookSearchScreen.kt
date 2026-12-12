@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.marginalia.data.model.BookGenre
 import com.example.marginalia.ui.profile.ProfileBookCover
 import com.example.marginalia.ui.theme.DarkGray
 import com.example.marginalia.ui.theme.DeepNavyText
@@ -100,8 +101,8 @@ fun BookSearchContent(
     var selectedGenre by remember { mutableStateOf("Semua") }
     var selectedSort by remember { mutableStateOf("Terbaru") }
 
-    val genres = remember(books) {
-        listOf("Semua") + books.flatMap { it.genres }.distinct().map { it.label }
+    val genres = remember {
+        listOf("Semua") + BookGenre.entries.map { it.label }
     }
     val results = remember(query, selectedGenre, selectedSort, books) {
         val matchingBooks = books.filter { book ->
