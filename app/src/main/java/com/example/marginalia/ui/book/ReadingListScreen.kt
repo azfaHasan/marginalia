@@ -239,6 +239,11 @@ private fun ColumnMessage(message: String, onRetry: (() -> Unit)?, isError: Bool
 @Composable
 private fun ReadingListScreenPreview() {
     MarginaliaTheme {
-        ReadingListContent(uiState = BookDummyData.createSampleUiState())
+        ReadingListContent(
+            uiState = BookListUiState(
+                isCatalogLoading = false,
+                isReadingListLoading = false
+            )
+        )
     }
 }

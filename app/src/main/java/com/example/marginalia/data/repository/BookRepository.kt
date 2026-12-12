@@ -1,5 +1,6 @@
 package com.example.marginalia.data.repository
 
+import com.example.marginalia.BuildConfig
 import com.example.marginalia.data.model.Profile
 import com.example.marginalia.data.remote.SupabaseClientProvider
 import com.example.marginalia.ui.book.BookItem
@@ -249,9 +250,25 @@ internal fun BookRecord.toBookItem() = BookItem(
     pageCount = pageCount ?: 0,
     publishYear = publishedYear ?: 0,
     synopsis = synopsis.orEmpty(),
-    coverUrl = coverUrl,
+    coverUrl = coverUrl?.let(::normalizeBookCoverUrl),
     createdAt = createdAt,
 )
+
+private fun normalizeBookCoverUrl(rawUrl: String): String {
+    val url = rawUrl.trim()
+    if (url.startsWith("http://") || url.startsWith("https://")) return url
+
+    val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+    val path = url.trimStart('/')
+        .removePrefix("book-covers/")
+        .removePrefix("storage/v1/object/public/book-covers/")
+
+    return if (path.isBlank()) {
+        ""
+    } else {
+        "$baseUrl/storage/v1/object/public/book-covers/$path"
+    }
+}
 
 @Serializable
 private data class ReadingListRecord(

@@ -942,10 +942,7 @@ private fun BookReviewsTodoSection(
 private fun BookDetailScreenPreview() {
     MarginaliaTheme {
         BookDetailContent(
-            uiState = BookDetailUiState(
-                book = BookDummyData.readingList.first(),
-                isInReadingList = false
-            )
+            uiState = BookDetailUiState(isInReadingList = false)
         )
     }
 }
@@ -955,10 +952,7 @@ private fun BookDetailScreenPreview() {
 private fun BookDetailScreenSavedPreview() {
     MarginaliaTheme {
         BookDetailContent(
-            uiState = BookDetailUiState(
-                book = BookDummyData.readingList.first(),
-                isInReadingList = true
-            )
+            uiState = BookDetailUiState(isInReadingList = true)
         )
     }
 }

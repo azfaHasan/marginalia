@@ -653,24 +653,3 @@ private fun AddBookScreenPreview() {
     }
 }
 
-@Preview(name = "Edit Buku", showBackground = true, widthDp = 390, heightDp = 860)
-@Composable
-private fun EditBookScreenPreview() {
-    MarginaliaTheme {
-        BookFormPreview(
-            book = BookItem(
-                id = "preview-book",
-                title = "Catatan Pinggir Kota",
-                author = "Nadia Kusuma",
-                genres = listOf("Esai", "Sosial"),
-                excerpt = "",
-                rating = 0.0,
-                reviewCount = 0,
-                threadCount = 0,
-                pageCount = 196,
-                publishYear = 2023,
-                synopsis = "Potret kehidupan urban yang dirangkai dari catatan kecil di meja kafe dan ruang publik kota."
-            )
-        )
-    }
-}
