@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,8 +52,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.marginalia.ui.auth.AuthViewModel
+import com.example.marginalia.ui.profile.rememberLocalUriBitmap
+import com.example.marginalia.ui.profile.rememberRemoteImageBitmap
 import com.example.marginalia.ui.theme.DarkGray
 import com.example.marginalia.ui.theme.DeepNavyText
 import com.example.marginalia.ui.theme.IbmPlexSerifFamily
@@ -88,6 +93,7 @@ fun EditBookScreen(
 ) {
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val formUiState by formViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     Scaffold(
         containerColor = SecondaryCream,
@@ -135,6 +141,8 @@ fun EditBookScreen(
                         genresInput = values.genres,
                         publishedYearInput = values.publishedYear,
                         pageCountInput = values.pageCount,
+                        coverUri = values.coverUri,
+                        context = context,
                         onSaved = onSaved
                     )
                 }
@@ -176,7 +184,8 @@ private class BookFormValues(
     val synopsis: String,
     val genres: String,
     val publishedYear: String,
-    val pageCount: String
+    val pageCount: String,
+    val coverUri: Uri?
 )
 
 @Composable
@@ -198,34 +207,31 @@ private fun BookFormFields(
     var pageCount by rememberSaveable(book?.id) {
         mutableStateOf(book?.pageCount?.takeIf { it > 0 }?.toString().orEmpty())
     }
-    var ebookFileName by remember(book?.id) { mutableStateOf<String?>(null) }
-    var ebookFormat by remember(book?.id) { mutableStateOf<String?>(null) }
-    var ebookError by remember(book?.id) { mutableStateOf<String?>(null) }
+    var coverFileName by remember(book?.id) { mutableStateOf<String?>(null) }
+    var coverUri by remember(book?.id) { mutableStateOf<Uri?>(null) }
+    var coverError by remember(book?.id) { mutableStateOf<String?>(null) }
 
-    val ebookPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
                 val fileName = context.contentResolver.getDisplayName(uri)
                 val extension = fileName?.substringAfterLast('.', "")?.lowercase()
                 val mimeType = context.contentResolver.getType(uri)?.lowercase()
-                val format = when {
-                    extension == "pdf" || mimeType == "application/pdf" -> "PDF"
-                    extension == "epub" || mimeType == "application/epub+zip" -> "EPUB"
-                    else -> null
-                }
-                if (format == null) {
-                    ebookFileName = null
-                    ebookFormat = null
-                    ebookError = "Pilih file dengan format PDF atau EPUB."
+                val isImage = mimeType?.startsWith("image/") == true ||
+                    extension in setOf("jpg", "jpeg", "png", "webp")
+                if (isImage) {
+                    coverFileName = fileName ?: "File cover dipilih"
+                    coverUri = uri
+                    coverError = null
                 } else {
-                    ebookFileName = fileName ?: "File $format dipilih"
-                    ebookFormat = format
-                    ebookError = null
+                    coverFileName = null
+                    coverUri = null
+                    coverError = "Pilih file cover berupa gambar."
                 }
             } catch (error: Exception) {
-                ebookFileName = null
-                ebookFormat = null
-                ebookError = error.message ?: "File tidak dapat diperiksa."
+                coverFileName = null
+                coverUri = null
+                coverError = error.message ?: "File cover tidak dapat diperiksa."
             }
         }
     }
@@ -245,24 +251,24 @@ private fun BookFormFields(
                 color = DeepNavyText
             )
             Text(
-                text = "Lengkapi informasi utama dan sinopsis buku.",
+                text = "Pilih gambar cover, lalu lengkapi informasi buku.",
                 fontFamily = InterFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
                 color = DarkGray
             )
         }
-        BookEbookUploadCard(
-            selectedFileName = ebookFileName,
-            selectedFormat = ebookFormat,
-            errorMessage = ebookError,
-            onSelectFile = {
-                ebookPicker.launch(arrayOf("application/pdf", "application/epub+zip"))
-            },
+        BookCoverUploadCard(
+            selectedFileName = coverFileName,
+            selectedUri = coverUri,
+            existingCoverUrl = book?.coverUrl,
+            emptyMessage = if (book?.coverUrl == null) "Pilih gambar cover" else "Cover saat ini tersedia",
+            errorMessage = coverError,
+            onSelectFile = { coverPicker.launch(arrayOf("image/*")) },
             onRemoveFile = {
-                ebookFileName = null
-                ebookFormat = null
-                ebookError = null
+                coverFileName = null
+                coverUri = null
+                coverError = null
             }
         )
 
@@ -325,7 +331,8 @@ private fun BookFormFields(
                         synopsis = synopsis,
                         genres = genres,
                         publishedYear = publishedYear,
-                        pageCount = pageCount
+                        pageCount = pageCount,
+                        coverUri = coverUri
                     )
                 )
             },
@@ -498,13 +505,19 @@ private fun BookGenresField(value: String, onValueChange: (String) -> Unit) {
 }
 
 @Composable
-private fun BookEbookUploadCard(
+private fun BookCoverUploadCard(
     selectedFileName: String?,
-    selectedFormat: String?,
+    selectedUri: Uri?,
+    existingCoverUrl: String?,
+    emptyMessage: String,
     errorMessage: String?,
     onSelectFile: () -> Unit,
     onRemoveFile: () -> Unit
 ) {
+    val localPreview = rememberLocalUriBitmap(selectedUri)
+    val savedPreview = rememberRemoteImageBitmap(existingCoverUrl)
+    val preview = if (selectedUri != null) localPreview else savedPreview
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = OffWhiteSurface,
@@ -537,14 +550,14 @@ private fun BookEbookUploadCard(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "File buku (PDF / EPUB)",
+                        text = "Cover buku",
                         fontFamily = InterFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
                         color = DeepNavyText
                     )
                     Text(
-                        text = selectedFileName ?: "Pilih dokumen PDF atau EPUB",
+                        text = selectedFileName ?: emptyMessage,
                         fontFamily = InterFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
@@ -576,12 +589,19 @@ private fun BookEbookUploadCard(
                     }
                 }
             }
+            if (preview != null) {
+                Image(
+                    bitmap = preview,
+                    contentDescription = "Pratinjau cover buku",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            }
             Text(
-                text = if (selectedFormat == null) {
-                    "PDF atau EPUB. File hanya dipilih di perangkat, belum diunggah atau disimpan."
-                } else {
-                    "$selectedFormat dipilih. File hanya dipilih di perangkat, belum diunggah atau disimpan."
-                },
+                text = "Gambar cover dipilih dari perangkat; file buku PDF tidak disimpan.",
                 fontFamily = InterFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.sp,
