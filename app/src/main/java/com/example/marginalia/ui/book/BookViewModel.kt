@@ -32,7 +32,6 @@ data class BookListUiState(
     val catalogBooks: List<BookItem> = emptyList(),
     val readingListBooks: List<BookItem> = emptyList(),
     val readingListItems: List<ReadingListBook> = emptyList(),
-    val popularBooks: List<BookItem> = emptyList(),
     val newlyUploadedBooks: List<BookItem> = emptyList(),
     val isCatalogLoading: Boolean = true,
     val isReadingListLoading: Boolean = true,
@@ -96,124 +95,6 @@ data class BookDetailUiState(
     val deleteError: String? = null,
     val isDeleted: Boolean = false,
 )
-
-object BookDummyData {
-    val readingList = listOf(
-        BookItem(
-            id = "reading-list-1",
-            title = "Lelaki dari Pelabuhan Lama",
-            author = "Pramana Hadi",
-            genres = listOf("Fiksi Sastra", "Sejarah"),
-            excerpt = "Bab ketiga memicu 18 tanggapan soal arsip pelabuhan timur.",
-            rating = 4.9,
-            reviewCount = 34,
-            threadCount = 18,
-            pageCount = 224,
-            publishYear = 2024,
-            synopsis = "Kumpulan catatan perjalanan pesisir dan esai singkat tentang seorang penjaga arsip pelabuhan tua yang menelusuri surat-surat kapal dari dekade 1970-an."
-        )
-    )
-
-    val popularThisWeek = listOf(
-        BookItem(
-            id = "popular-1",
-            title = "Catatan Pinggir Kota",
-            author = "Nadia Kusuma",
-            genres = listOf("Esai", "Sosial"),
-            excerpt = "Observasi keseharian kafe sudut jalan dan ritme warga kota.",
-            rating = 4.8,
-            reviewCount = 29,
-            threadCount = 14,
-            pageCount = 196,
-            publishYear = 2023,
-            synopsis = "Potret kehidupan urban yang dirangkai dari catatan kecil di meja kafe, halte bus, dan ruang publik kota."
-        ),
-        BookItem(
-            id = "popular-2",
-            title = "Senandung Hujan Pagi",
-            author = "Bagus Wijaya",
-            genres = listOf("Fiksi Sastra", "Puisi"),
-            excerpt = "Diksi puitis tentang pulang ke desa di kaki bukit berkabut.",
-            rating = 4.9,
-            reviewCount = 41,
-            threadCount = 22,
-            pageCount = 168,
-            publishYear = 2024,
-            synopsis = "Antologi prosa liris dan puisi mengenai ingatan masa kecil, jalanan tanah basah, dan kepulangan yang tenang."
-        ),
-        BookItem(
-            id = "popular-3",
-            title = "Jejak Rempah & Arsip Lama",
-            author = "Hendra Gunawan",
-            genres = listOf("Sejarah", "Nonfiksi"),
-            excerpt = "Menelusuri peta dagang abad ke-17 lewat catatan pelaut.",
-            rating = 4.7,
-            reviewCount = 24,
-            threadCount = 11,
-            pageCount = 312,
-            publishYear = 2022,
-            synopsis = "Telisik sejarah jalur rempah Nusantara melalui dokumen pelayaran, buku harian nakhoda, dan peta kuno."
-        )
-    )
-
-    val newlyUploaded = listOf(
-        BookItem(
-            id = "new-1",
-            title = "Surat dari Lembah Sunyi",
-            author = "Raka Pratama",
-            genres = listOf("Fiksi Sastra", "Epistoler"),
-            excerpt = "Korespondensi rahasia dua sahabat di lereng berkabut.",
-            rating = 4.7,
-            reviewCount = 19,
-            threadCount = 9,
-            pageCount = 210,
-            publishYear = 2025,
-            synopsis = "Novel epistoler yang merangkai puluhan surat tak terkirim antara dua sahabat yang terpisah jarak dan waktu."
-        ),
-        BookItem(
-            id = "new-2",
-            title = "Arsitektur Kayu Nusantara",
-            author = "Sinta Dewi",
-            genres = listOf("Sejarah", "Desain"),
-            excerpt = "Dokumentasi rumah panggung dan teknik pasak tradisional.",
-            rating = 4.8,
-            reviewCount = 26,
-            threadCount = 13,
-            pageCount = 256,
-            publishYear = 2024,
-            synopsis = "Kajian visual dan teknis mengenai struktur rumah adat kayu di berbagai pulau Indonesia tanpa penggunaan paku besi."
-        ),
-        BookItem(
-            id = "new-3",
-            title = "Kopi, Hujan, & Sore di Bandung",
-            author = "Dimas Putra",
-            genres = listOf("Esai", "Memoar"),
-            excerpt = "Catatan ringan tentang kedai tua dan percakapan senja.",
-            rating = 4.6,
-            reviewCount = 15,
-            threadCount = 7,
-            pageCount = 180,
-            publishYear = 2025,
-            synopsis = "Kumpulan memoar pendek tentang kedai kopi klasik, aroma hujan sore, dan pertemuan tak terduga di sudut Bandung."
-        )
-    )
-
-    fun createSampleUiState(): BookListUiState = BookListUiState(
-        catalogBooks = (readingList + popularThisWeek + newlyUploaded).distinctBy { it.id },
-        readingListBooks = readingList,
-        readingListItems = listOf(
-            ReadingListBook(readingList[0], ReadingListStatus.READING, isFavorite = true),
-            ReadingListBook(newlyUploaded[0], ReadingListStatus.FINISHED, isFavorite = true),
-            ReadingListBook(popularThisWeek[0], ReadingListStatus.READING, isFavorite = false),
-            ReadingListBook(popularThisWeek[1], ReadingListStatus.WANT_TO_READ, isFavorite = false),
-            ReadingListBook(newlyUploaded[1], ReadingListStatus.PAUSED, isFavorite = false),
-        ),
-        popularBooks = popularThisWeek,
-        newlyUploadedBooks = newlyUploaded,
-        isCatalogLoading = false,
-        isReadingListLoading = false,
-    )
-}
 
 class BookViewModel(
     private val repository: BookRepository = BookRepository(),
@@ -320,14 +201,6 @@ class BookViewModel(
         }
     }
 
-    fun createBook(book: BookItem) {
-        // TODO: Insert the book into the Supabase `books` table.
-    }
-
-    fun updateBook(book: BookItem) {
-        // TODO: Update the book record in the Supabase `books` table.
-    }
-
     fun deleteBook(bookId: String) {
         if (_detailUiState.value.isDeleting) return
 
@@ -341,7 +214,6 @@ class BookViewModel(
                         state.copy(
                             catalogBooks = state.catalogBooks.filterNot { it.id == bookId },
                             readingListBooks = state.readingListBooks.filterNot { it.id == bookId },
-                            popularBooks = state.popularBooks.filterNot { it.id == bookId },
                             newlyUploadedBooks = state.newlyUploadedBooks.filterNot { it.id == bookId },
                         )
                     }

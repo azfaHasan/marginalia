@@ -7,9 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -22,17 +20,15 @@ import com.example.marginalia.ui.auth.ForgotPasswordScreen
 import com.example.marginalia.ui.auth.LoginScreen
 import com.example.marginalia.ui.auth.RegisterScreen
 import com.example.marginalia.ui.book.BookDetailScreen
+import com.example.marginalia.ui.book.BookListScreen
 import com.example.marginalia.ui.book.BookViewModel
 import com.example.marginalia.ui.book.ReadingListScreen
-import com.example.marginalia.ui.home.HomeScreen
 import com.example.marginalia.ui.navigation.NavTabEnum
 import com.example.marginalia.ui.profile.EditProfileScreen
-import com.example.marginalia.ui.profile.EmbeddedProfileContent
 import com.example.marginalia.ui.profile.FavoriteBookPickerScreen
 import com.example.marginalia.ui.profile.ProfileScreen
 import com.example.marginalia.ui.profile.ProfileViewModel
 import com.example.marginalia.ui.theme.MarginaliaTheme
-import io.github.jan.supabase.auth.status.SessionStatus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,11 +61,6 @@ private fun MarginaliaApp(
     val navController = rememberNavController()
     val context = LocalContext.current
 
-    val sessionStatus by authViewModel.sessionStatus.collectAsStateWithLifecycle(
-        initialValue = SessionStatus.Initializing
-    )
-    val isLoggedIn = sessionStatus is SessionStatus.Authenticated
-
     val handleBottomTabClick: (NavTabEnum) -> Unit = { tab ->
         when (tab) {
             NavTabEnum.Beranda -> navController.navigateClearingStack(NavDestination.Beranda)
@@ -83,39 +74,18 @@ private fun MarginaliaApp(
         navController = navController,
         startDestination = NavDestination.Beranda
     ) {
-        // 1. HALAMAN UTAMA (BERANDA + FOOTER NAVIGASI)
+        // 1. HALAMAN UTAMA (DAFTAR BUKU + NAVIGASI)
         composable(NavDestination.Beranda) {
-            HomeScreen(
-                isLoggedIn = isLoggedIn,
-                onNavigateToRegister = {
-                    authViewModel.clearError()
-                    navController.navigate(NavDestination.Daftar) { launchSingleTop = true }
+            BookListScreen(
+                viewModel = bookViewModel,
+                authViewModel = authViewModel,
+                selectedTab = NavTabEnum.Beranda,
+                onTabClick = handleBottomTabClick,
+                onBookClick = { book ->
+                    navController.navigate(NavDestination.detailBukuRoute(book.id)) { launchSingleTop = true }
                 },
-                onNavigateToLogin = {
-                    authViewModel.clearError()
-                    navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
-                },
-                onLogoutClick = {
-                    authViewModel.logout()
-                    context.toast("Berhasil keluar dari akun")
-                },
-                authenticatedAccountContent = {
-                    EmbeddedProfileContent(
-                        viewModel = profileViewModel,
-                        onEditProfileClick = {
-                            navController.navigate(NavDestination.EditProfil) { launchSingleTop = true }
-                        },
-                        onBookClick = { bookId ->
-                            navController.navigate(NavDestination.detailBukuRoute(bookId)) { launchSingleTop = true }
-                        },
-                        onThreadClick = {
-                            context.toast("Detail thread akan tersedia setelah modul Forum digabungkan")
-                        },
-                        onLogoutClick = {
-                            authViewModel.logout()
-                            context.toast("Berhasil keluar dari akun")
-                        }
-                    )
+                onSeeMoreReadingListClick = {
+                    navController.navigate(NavDestination.DaftarBaca) { launchSingleTop = true }
                 }
             )
         }

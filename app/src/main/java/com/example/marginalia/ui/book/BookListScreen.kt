@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.marginalia.ui.auth.AuthViewModel
 import com.example.marginalia.ui.navigation.BottomNavBar
 import com.example.marginalia.ui.navigation.NavTabEnum
+import com.example.marginalia.ui.profile.ProfileBookCover
 import com.example.marginalia.ui.theme.DarkGray
 import com.example.marginalia.ui.theme.DeepNavyText
 import com.example.marginalia.ui.theme.IbmPlexSerifFamily
@@ -71,7 +72,6 @@ import java.util.Locale
 
 private val SearchBarBorderColor = Color(0xFFE3D7CC)
 private val CardBorderColor = Color(0xFFECE0D4)
-private val CoverPlaceholderColor = Color(0xFFFAE8D8)
 private val AccentAmberBrown = Color(0xFF92441E)
 private val RatingStarColor = Color(0xFFC26A38)
 
@@ -184,17 +184,6 @@ fun BookListContent(
                     topSpacing = 18,
                     actionLabel = "Lihat lebih banyak",
                     onActionClick = onSeeMoreReadingListClick,
-                    onRetry = onRetry,
-                    onBookClick = onBookClick
-                )
-
-                // TODO: Implementasikan ranking populer setelah sumber metrik popularitas ditentukan.
-                bookSection(
-                    sectionKey = "popular",
-                    title = "Populer minggu ini",
-                    books = uiState.popularBooks,
-                    emptyMessage = "Data popularitas buku belum tersedia.",
-                    topSpacing = 22,
                     onRetry = onRetry,
                     onBookClick = onBookClick
                 )
@@ -481,12 +470,12 @@ internal fun BookCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Box(
-                modifier = Modifier
-                    .width(92.dp)
-                    .height(132.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CoverPlaceholderColor)
+            ProfileBookCover(
+                coverUrl = book.coverUrl,
+                title = book.title,
+                width = 92.dp,
+                height = 132.dp,
+                cornerRadius = 12.dp
             )
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -677,7 +666,7 @@ private fun FavoriteBadgeContent(
 private fun BookListScreenPreview() {
     MarginaliaTheme {
         BookListContent(
-            uiState = BookDummyData.createSampleUiState(),
+            uiState = BookListUiState(isCatalogLoading = false, isReadingListLoading = false),
             selectedTab = NavTabEnum.Beranda
         )
     }
@@ -688,7 +677,7 @@ private fun BookListScreenPreview() {
 private fun BookListScreenFullPreview() {
     MarginaliaTheme {
         BookListContent(
-            uiState = BookDummyData.createSampleUiState(),
+            uiState = BookListUiState(isCatalogLoading = false, isReadingListLoading = false),
             selectedTab = NavTabEnum.Beranda
         )
     }

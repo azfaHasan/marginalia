@@ -1,13 +1,17 @@
 package com.example.marginalia.data.repository
 
+import com.example.marginalia.BuildConfig
 import com.example.marginalia.data.model.Profile
 import com.example.marginalia.data.remote.SupabaseClientProvider
 import com.example.marginalia.ui.book.BookItem
 import com.example.marginalia.ui.book.ReadingListStatus
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.util.UUID
 
 class BookRepository {
     private val supabase = SupabaseClientProvider.client
@@ -135,6 +139,8 @@ class BookRepository {
         genres: List<String>,
         publishedYear: Int?,
         pageCount: Int?,
+        coverBytes: ByteArray? = null,
+        coverContentType: String? = null,
     ): Result<Unit> = try {
         val userId = supabase.auth.currentUserOrNull()?.id
             ?: error("Silakan masuk dengan akun admin terlebih dahulu.")
@@ -142,6 +148,27 @@ class BookRepository {
             .select { filter { eq("id", userId) } }
             .decodeSingleOrNull<Profile>()
         check(profile?.role == "admin") { "Hanya admin yang dapat mengelola buku." }
+        require((coverBytes == null) == (coverContentType == null)) {
+            "Data cover tidak lengkap."
+        }
+        require(bookId != null || coverBytes != null) { "Cover wajib dipilih untuk buku baru." }
+
+        val uploadedCoverUrl = if (coverBytes != null) {
+            val mimeType = requireNotNull(coverContentType)
+            require(mimeType.startsWith("image/")) { "File cover harus berupa gambar." }
+            val extension = mimeType.substringAfter('/').substringBefore('+')
+                .filter { it.isLetterOrDigit() || it == '-' }
+                .ifBlank { "img" }
+            val storagePath = "books/${UUID.randomUUID()}.$extension"
+            val bucket = supabase.storage.from("book-covers")
+            bucket.upload(path = storagePath, data = coverBytes) {
+                upsert = false
+                contentType = ContentType.parse(mimeType)
+            }
+            bucket.publicUrl(storagePath)
+        } else {
+            null
+        }
 
         if (bookId == null) {
             supabase.from("books").insert(
@@ -149,18 +176,33 @@ class BookRepository {
                     title = title.trim(),
                     author = author.trim(),
                     synopsis = synopsis.trim().ifEmpty { null },
+                    coverUrl = requireNotNull(uploadedCoverUrl),
                     genres = genres,
                     publishedYear = publishedYear,
                     pageCount = pageCount,
                     createdBy = userId,
                 )
             )
-        } else {
+        } else if (uploadedCoverUrl == null) {
             supabase.from("books").update(
                 BookUpdateRecord(
                     title = title.trim(),
                     author = author.trim(),
                     synopsis = synopsis.trim().ifEmpty { null },
+                    genres = genres,
+                    publishedYear = publishedYear,
+                    pageCount = pageCount
+                )
+            ) {
+                filter { eq("id", bookId) }
+            }
+        } else {
+            supabase.from("books").update(
+                BookUpdateWithCoverRecord(
+                    title = title.trim(),
+                    author = author.trim(),
+                    synopsis = synopsis.trim().ifEmpty { null },
+                    coverUrl = uploadedCoverUrl,
                     genres = genres,
                     publishedYear = publishedYear,
                     pageCount = pageCount
@@ -208,9 +250,25 @@ internal fun BookRecord.toBookItem() = BookItem(
     pageCount = pageCount ?: 0,
     publishYear = publishedYear ?: 0,
     synopsis = synopsis.orEmpty(),
-    coverUrl = coverUrl,
+    coverUrl = coverUrl?.let(::normalizeBookCoverUrl),
     createdAt = createdAt,
 )
+
+private fun normalizeBookCoverUrl(rawUrl: String): String {
+    val url = rawUrl.trim()
+    if (url.startsWith("http://") || url.startsWith("https://")) return url
+
+    val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+    val path = url.trimStart('/')
+        .removePrefix("book-covers/")
+        .removePrefix("storage/v1/object/public/book-covers/")
+
+    return if (path.isBlank()) {
+        ""
+    } else {
+        "$baseUrl/storage/v1/object/public/book-covers/$path"
+    }
+}
 
 @Serializable
 private data class ReadingListRecord(
@@ -244,6 +302,7 @@ private data class NewBookRecord(
     val title: String,
     val author: String,
     val synopsis: String?,
+    @SerialName("cover_url") val coverUrl: String,
     val genres: List<String>,
     @SerialName("published_year") val publishedYear: Int?,
     @SerialName("page_count") val pageCount: Int?,
@@ -255,6 +314,17 @@ private data class BookUpdateRecord(
     val title: String,
     val author: String,
     val synopsis: String?,
+    val genres: List<String>,
+    @SerialName("published_year") val publishedYear: Int?,
+    @SerialName("page_count") val pageCount: Int?
+)
+
+@Serializable
+private data class BookUpdateWithCoverRecord(
+    val title: String,
+    val author: String,
+    val synopsis: String?,
+    @SerialName("cover_url") val coverUrl: String,
     val genres: List<String>,
     @SerialName("published_year") val publishedYear: Int?,
     @SerialName("page_count") val pageCount: Int?

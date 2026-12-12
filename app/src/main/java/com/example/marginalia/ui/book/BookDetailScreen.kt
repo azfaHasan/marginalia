@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.marginalia.ui.auth.AuthViewModel
+import com.example.marginalia.ui.profile.ProfileBookCover
 import com.example.marginalia.ui.theme.DarkGray
 import com.example.marginalia.ui.theme.DeepNavyText
 import com.example.marginalia.ui.theme.IbmPlexSerifFamily
@@ -76,7 +77,6 @@ import java.util.Locale
 
 private val CardBorderColor = Color(0xFFECE0D4)
 private val ButtonBorderColor = Color(0xFFE3D7CC)
-private val CoverPlaceholderColor = Color(0xFFFDEDE4)
 private val GenreChipTextColor = Color(0xFF3D1F0E)
 private val AccentAmberBrown = Color(0xFF92441E)
 private val RatingStarColor = Color(0xFFC26A38)
@@ -529,16 +529,13 @@ private fun BookHeaderSection(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
     ) {
-        Surface(
-            modifier = Modifier
-                .width(108.dp)
-                .height(156.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = CoverPlaceholderColor,
-            border = BorderStroke(1.dp, CardBorderColor),
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp
-        ) {}
+        ProfileBookCover(
+            coverUrl = book.coverUrl,
+            title = book.title,
+            width = 108.dp,
+            height = 156.dp,
+            cornerRadius = 14.dp
+        )
 
         Spacer(modifier = Modifier.width(16.dp))
 
@@ -945,10 +942,7 @@ private fun BookReviewsTodoSection(
 private fun BookDetailScreenPreview() {
     MarginaliaTheme {
         BookDetailContent(
-            uiState = BookDetailUiState(
-                book = BookDummyData.readingList.first(),
-                isInReadingList = false
-            )
+            uiState = BookDetailUiState(isInReadingList = false)
         )
     }
 }
@@ -958,10 +952,7 @@ private fun BookDetailScreenPreview() {
 private fun BookDetailScreenSavedPreview() {
     MarginaliaTheme {
         BookDetailContent(
-            uiState = BookDetailUiState(
-                book = BookDummyData.readingList.first(),
-                isInReadingList = true
-            )
+            uiState = BookDetailUiState(isInReadingList = true)
         )
     }
 }
