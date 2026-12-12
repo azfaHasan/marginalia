@@ -8,6 +8,7 @@ import com.example.marginalia.ui.book.BookItem
 import com.example.marginalia.ui.book.ReadingListStatus
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.serialization.SerialName
@@ -17,12 +18,100 @@ import java.util.UUID
 class BookRepository {
     private val supabase = SupabaseClientProvider.client
 
+    fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id
+
+    suspend fun getBookReviews(bookId: String): Result<List<BookReview>> = try {
+        val rows = supabase.from("reviews")
+            .select { filter { eq("book_id", bookId) } }
+            .decodeList<BookReviewRecord>()
+        val profiles = if (rows.isEmpty()) emptyMap() else supabase.from("profiles")
+            .select(Columns.list("id", "username", "display_name")) {
+                filter { isIn("id", rows.map { it.userId }.distinct()) }
+            }
+            .decodeList<ReviewProfileRecord>()
+            .associateBy { it.id }
+        Result.success(rows.sortedByDescending { it.createdAt }.map { row ->
+            val profile = profiles[row.userId]
+            BookReview(row.id, row.userId, profile?.displayName?.takeIf(String::isNotBlank) ?: profile?.username ?: "Pengguna", row.rating, row.content, row.createdAt)
+        })
+    } catch (error: Exception) { Result.failure(error) }
+
+    suspend fun getReviewReplies(reviewIds: List<String>): Result<List<BookReviewReply>> {
+        return try {
+            if (reviewIds.isEmpty()) return Result.success(emptyList())
+            val rows = supabase.from("review_replies")
+                .select { filter { isIn("review_id", reviewIds) } }
+                .decodeList<BookReviewReplyRecord>()
+            if (rows.isEmpty()) return Result.success(emptyList())
+            val profiles = supabase.from("profiles")
+                .select(Columns.list("id", "username", "display_name")) {
+                    filter { isIn("id", rows.map { it.userId }.distinct()) }
+                }
+                .decodeList<ReviewProfileRecord>()
+                .associateBy { it.id }
+            Result.success(rows.sortedBy { it.createdAt }.map { row ->
+                val profile = profiles[row.userId]
+                BookReviewReply(row.id, row.reviewId, row.userId, profile?.displayName?.takeIf(String::isNotBlank) ?: profile?.username ?: "Pengguna", row.content, row.createdAt)
+            })
+        } catch (error: Exception) { Result.failure(error) }
+    }
+
+    suspend fun addReviewReply(reviewId: String, content: String): Result<Unit> = try {
+        currentUserId() ?: error("Silakan masuk untuk membalas ulasan.")
+        require(content.isNotBlank()) { "Balasan tidak boleh kosong." }
+        supabase.from("review_replies").insert(NewBookReviewReply(reviewId, content.trim()))
+        Result.success(Unit)
+    } catch (error: Exception) { Result.failure(error) }
+
+    suspend fun deleteReviewReply(replyId: String): Result<Unit> = try {
+        val userId = currentUserId() ?: error("Silakan masuk untuk menghapus balasan.")
+        supabase.from("review_replies").delete {
+            filter {
+                eq("id", replyId)
+                eq("user_id", userId)
+            }
+        }
+        Result.success(Unit)
+    } catch (error: Exception) { Result.failure(error) }
+
+    suspend fun updateReviewReply(replyId: String, content: String): Result<Unit> = try {
+        val userId = currentUserId() ?: error("Silakan masuk untuk mengedit balasan.")
+        require(content.isNotBlank()) { "Balasan tidak boleh kosong." }
+        supabase.from("review_replies").update(ReviewReplyUpdate(content.trim())) {
+            filter {
+                eq("id", replyId)
+                eq("user_id", userId)
+            }
+        }
+        Result.success(Unit)
+    } catch (error: Exception) { Result.failure(error) }
+
+    suspend fun saveBookReview(bookId: String, rating: Int, content: String, reviewId: String? = null): Result<Unit> = try {
+        val userId = currentUserId() ?: error("Silakan masuk untuk mengirim ulasan.")
+        require(rating in 1..5) { "Pilih rating bintang 1–5." }
+        require(content.isNotBlank()) { "Komentar ulasan wajib diisi." }
+        if (reviewId == null) {
+            supabase.from("reviews").insert(NewBookReviewRecord(userId, bookId, rating, content.trim()))
+        } else {
+            supabase.from("reviews").update(BookReviewUpdate(rating, content.trim())) {
+                filter { eq("id", reviewId); eq("user_id", userId); eq("book_id", bookId) }
+            }
+        }
+        Result.success(Unit)
+    } catch (error: Exception) { Result.failure(error) }
+
+    suspend fun deleteBookReview(reviewId: String): Result<Unit> = try {
+        val userId = currentUserId() ?: error("Silakan masuk untuk menghapus ulasan.")
+        supabase.from("reviews").delete { filter { eq("id", reviewId); eq("user_id", userId) } }
+        Result.success(Unit)
+    } catch (error: Exception) { Result.failure(error) }
+
     suspend fun getBooks(): Result<List<BookItem>> = try {
         val books = supabase.from("books")
             .select()
             .decodeList<BookRecord>()
             .map { it.toBookItem() }
-        Result.success(books)
+        Result.success(withReviewStats(books))
     } catch (error: Exception) {
         Result.failure(error)
     }
@@ -33,16 +122,18 @@ class BookRepository {
         Result.failure(error)
     }
 
-    suspend fun getReadingListEntries(): Result<List<ReadingListEntry>> = try {
-        val userId = supabase.auth.currentUserOrNull()?.id
-            ?: return Result.success(emptyList())
-        val entries = supabase.from("reading_list")
-            .select { filter { eq("user_id", userId) } }
-            .decodeList<ReadingListRecord>()
-            .map { ReadingListEntry(it.bookId, it.status, it.isFavorite, it.updatedAt) }
-        Result.success(entries)
-    } catch (error: Exception) {
-        Result.failure(error)
+    suspend fun getReadingListEntries(): Result<List<ReadingListEntry>> {
+        return try {
+            val userId = supabase.auth.currentUserOrNull()?.id
+                ?: return Result.success(emptyList())
+            val entries = supabase.from("reading_list")
+                .select { filter { eq("user_id", userId) } }
+                .decodeList<ReadingListRecord>()
+                .map { ReadingListEntry(it.bookId, it.status, it.isFavorite, it.updatedAt) }
+            Result.success(entries)
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
     }
 
     suspend fun setReadingListFavorite(bookId: String, isFavorite: Boolean): Result<Unit> = try {
@@ -111,9 +202,26 @@ class BookRepository {
             .select { filter { eq("id", bookId) } }
             .decodeSingleOrNull<BookRecord>()
             ?.toBookItem()
-        Result.success(book)
+        Result.success(book?.let { withReviewStats(listOf(it)).firstOrNull() })
     } catch (error: Exception) {
         Result.failure(error)
+    }
+
+    private suspend fun withReviewStats(books: List<BookItem>): List<BookItem> {
+        if (books.isEmpty()) return books
+        val reviews = supabase.from("reviews")
+            .select(Columns.list("book_id", "rating")) {
+                filter { isIn("book_id", books.map { it.id }) }
+            }
+            .decodeList<BookRatingRecord>()
+        val stats = reviews.groupBy { it.bookId }
+        return books.map { book ->
+            val bookReviews = stats[book.id].orEmpty()
+            book.copy(
+                rating = bookReviews.takeIf { it.isNotEmpty() }?.map { it.rating }?.average()?.takeIf { !it.isNaN() },
+                reviewCount = bookReviews.size,
+            )
+        }
     }
 
     suspend fun deleteBook(bookId: String): Result<Unit> = try {
@@ -218,6 +326,24 @@ class BookRepository {
     }
 }
 
+data class BookReview(val id: String, val userId: String, val displayName: String, val rating: Int, val content: String, val createdAt: String)
+data class BookReviewReply(val id: String, val reviewId: String, val userId: String, val displayName: String, val content: String, val createdAt: String)
+
+@Serializable
+private data class BookReviewRecord(val id: String, @SerialName("user_id") val userId: String, val rating: Int, val content: String, @SerialName("created_at") val createdAt: String)
+@Serializable
+private data class ReviewProfileRecord(val id: String, val username: String, @SerialName("display_name") val displayName: String? = null)
+@Serializable
+private data class NewBookReviewRecord(@SerialName("user_id") val userId: String, @SerialName("book_id") val bookId: String, val rating: Int, val content: String)
+@Serializable
+private data class BookReviewUpdate(val rating: Int, val content: String)
+@Serializable
+private data class BookReviewReplyRecord(val id: String, @SerialName("review_id") val reviewId: String, @SerialName("user_id") val userId: String, val content: String, @SerialName("created_at") val createdAt: String)
+@Serializable
+private data class NewBookReviewReply(@SerialName("review_id") val reviewId: String, val content: String)
+@Serializable
+private data class ReviewReplyUpdate(val content: String)
+
 data class ReadingListEntry(
     val bookId: String,
     val status: String,
@@ -238,6 +364,9 @@ internal data class BookRecord(
     @SerialName("created_by") val createdBy: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
 )
+
+@Serializable
+private data class BookRatingRecord(@SerialName("book_id") val bookId: String, val rating: Int)
 
 internal fun BookRecord.toBookItem() = BookItem(
     id = id,

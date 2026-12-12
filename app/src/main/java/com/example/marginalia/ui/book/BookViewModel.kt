@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.marginalia.data.model.BookGenre
 import com.example.marginalia.data.repository.BookRepository
+import com.example.marginalia.data.repository.BookReview
+import com.example.marginalia.data.repository.BookReviewReply
 import com.example.marginalia.data.repository.ReadingListEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,6 +97,15 @@ data class BookDetailUiState(
     val isDeleting: Boolean = false,
     val deleteError: String? = null,
     val isDeleted: Boolean = false,
+    val reviews: List<BookReview> = emptyList(),
+    val currentUserId: String? = null,
+    val isSavingReview: Boolean = false,
+    val reviewError: String? = null,
+    val editingReviewId: String? = null,
+    val reviewReplies: List<BookReviewReply> = emptyList(),
+    val isSavingReply: Boolean = false,
+    val replyError: String? = null,
+    val deletingReplyId: String? = null,
 )
 
 class BookViewModel(
@@ -259,7 +270,9 @@ class BookViewModel(
                         readingListStatus = readingListEntries.firstOrNull { it.bookId == bookId }
                             ?.status?.let(ReadingListStatus::fromDatabase),
                         isFavorite = readingListEntries.firstOrNull { it.bookId == bookId }?.isFavorite == true,
+                        currentUserId = repository.currentUserId(),
                     )
+                    if (book != null) loadBookReviews(bookId)
                 },
                 onFailure = { error ->
                     _detailUiState.value = BookDetailUiState(
@@ -267,6 +280,130 @@ class BookViewModel(
                     )
                 },
             )
+        }
+    }
+
+    fun loadBookReviews(bookId: String) {
+        viewModelScope.launch {
+            repository.getBookReviews(bookId).fold(
+                onSuccess = { reviews ->
+                    _detailUiState.update { if (it.book?.id == bookId) it.copy(reviews = reviews, reviewError = null) else it }
+                    repository.getReviewReplies(reviews.map { it.id }).fold(
+                        onSuccess = { replies -> _detailUiState.update { if (it.book?.id == bookId) it.copy(reviewReplies = replies, replyError = null) else it } },
+                        onFailure = { error -> _detailUiState.update { if (it.book?.id == bookId) it.copy(replyError = error.message ?: "Balasan gagal dimuat.") else it } },
+                    )
+                },
+                onFailure = { error -> _detailUiState.update { if (it.book?.id == bookId) it.copy(reviewError = error.message ?: "Ulasan gagal dimuat.") else it } },
+            )
+        }
+    }
+
+    fun editReview(review: BookReview) {
+        _detailUiState.update { it.copy(editingReviewId = review.id, reviewError = null) }
+    }
+
+    fun cancelReviewEdit() { _detailUiState.update { it.copy(editingReviewId = null, reviewError = null) } }
+
+    fun saveReview(rating: Int, content: String) {
+        val bookId = _detailUiState.value.book?.id ?: return
+        if (_detailUiState.value.isSavingReview) return
+        _detailUiState.update { it.copy(isSavingReview = true, reviewError = null) }
+        viewModelScope.launch {
+            repository.saveBookReview(bookId, rating, content, _detailUiState.value.editingReviewId).fold(
+                onSuccess = {
+                    _detailUiState.update { it.copy(isSavingReview = false, editingReviewId = null) }
+                    loadBookReviews(bookId)
+                    refreshBookReviewStats(bookId)
+                },
+                onFailure = { error -> _detailUiState.update { it.copy(isSavingReview = false, reviewError = error.message ?: "Ulasan gagal disimpan.") } },
+            )
+        }
+    }
+
+    fun deleteReview(reviewId: String) {
+        val bookId = _detailUiState.value.book?.id ?: return
+        viewModelScope.launch {
+            repository.deleteBookReview(reviewId).fold(
+                onSuccess = { loadBookReviews(bookId); refreshBookReviewStats(bookId) },
+                onFailure = { error -> _detailUiState.update { it.copy(reviewError = error.message ?: "Ulasan gagal dihapus.") } },
+            )
+        }
+    }
+
+    fun addReviewReply(reviewId: String, content: String) {
+        if (_detailUiState.value.isSavingReply) return
+        _detailUiState.update { it.copy(isSavingReply = true, replyError = null) }
+        viewModelScope.launch {
+            repository.addReviewReply(reviewId, content).fold(
+                onSuccess = {
+                    _detailUiState.update { it.copy(isSavingReply = false) }
+                    _detailUiState.value.book?.id?.let(::loadBookReviews)
+                },
+                onFailure = { error -> _detailUiState.update { it.copy(isSavingReply = false, replyError = error.message ?: "Balasan gagal dikirim.") } },
+            )
+        }
+    }
+
+    fun deleteReviewReply(replyId: String) {
+        if (_detailUiState.value.deletingReplyId != null) return
+        _detailUiState.update { it.copy(deletingReplyId = replyId, replyError = null) }
+        viewModelScope.launch {
+            repository.deleteReviewReply(replyId).fold(
+                onSuccess = {
+                    _detailUiState.update { state ->
+                        state.copy(
+                            deletingReplyId = null,
+                            reviewReplies = state.reviewReplies.filterNot { it.id == replyId },
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _detailUiState.update {
+                        it.copy(deletingReplyId = null, replyError = error.message ?: "Balasan gagal dihapus.")
+                    }
+                },
+            )
+        }
+    }
+
+    fun updateReviewReply(replyId: String, content: String) {
+        if (_detailUiState.value.isSavingReply) return
+        _detailUiState.update { it.copy(isSavingReply = true, replyError = null) }
+        viewModelScope.launch {
+            repository.updateReviewReply(replyId, content).fold(
+                onSuccess = {
+                    _detailUiState.update { state ->
+                        state.copy(
+                            isSavingReply = false,
+                            reviewReplies = state.reviewReplies.map { reply ->
+                                if (reply.id == replyId) reply.copy(content = content.trim()) else reply
+                            },
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _detailUiState.update { it.copy(isSavingReply = false, replyError = error.message ?: "Balasan gagal diperbarui.") }
+                },
+            )
+        }
+    }
+
+    private fun refreshBookReviewStats(bookId: String) {
+        viewModelScope.launch {
+            repository.getBookById(bookId).getOrNull()?.let { refreshed ->
+                _uiState.update { state ->
+                    fun update(items: List<BookItem>) = items.map { if (it.id == bookId) refreshed else it }
+                    state.copy(
+                        catalogBooks = update(state.catalogBooks),
+                        readingListBooks = update(state.readingListBooks),
+                        newlyUploadedBooks = update(state.newlyUploadedBooks),
+                        readingListItems = state.readingListItems.map { item ->
+                            if (item.book.id == bookId) item.copy(book = refreshed) else item
+                        },
+                    )
+                }
+                _detailUiState.update { state -> if (state.book?.id == bookId) state.copy(book = refreshed) else state }
+            }
         }
     }
 

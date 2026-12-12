@@ -1,6 +1,7 @@
 package com.example.marginalia.ui.book
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -29,18 +31,24 @@ import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +81,8 @@ import com.example.marginalia.ui.theme.MarginaliaTheme
 import com.example.marginalia.ui.theme.OffWhiteSurface
 import com.example.marginalia.ui.theme.PrimaryPeach
 import com.example.marginalia.ui.theme.SecondaryCream
+import com.example.marginalia.data.repository.BookReview
+import com.example.marginalia.data.repository.BookReviewReply
 import java.util.Locale
 
 private val CardBorderColor = Color(0xFFECE0D4)
@@ -128,7 +138,14 @@ fun BookDetailScreen(
             detailUiState.book?.let(onThreadClick)
         },
         onEditBookClick = { book -> onEditBookClick(book) },
-        onDeleteBookClick = { book -> viewModel.deleteBook(book.id) }
+        onDeleteBookClick = { book -> viewModel.deleteBook(book.id) },
+        onSubmitReview = viewModel::saveReview,
+        onEditReview = viewModel::editReview,
+        onCancelReviewEdit = viewModel::cancelReviewEdit,
+        onDeleteReview = viewModel::deleteReview,
+        onReplyToReview = viewModel::addReviewReply,
+        onDeleteReviewReply = viewModel::deleteReviewReply,
+        onEditReviewReply = viewModel::updateReviewReply
     )
 }
 
@@ -142,7 +159,14 @@ fun BookDetailContent(
     onThreadClick: () -> Unit = {},
     isAdmin: Boolean = false,
     onEditBookClick: (BookItem) -> Unit = {},
-    onDeleteBookClick: (BookItem) -> Unit = {}
+    onDeleteBookClick: (BookItem) -> Unit = {},
+    onSubmitReview: (Int, String) -> Unit = { _, _ -> },
+    onEditReview: (BookReview) -> Unit = {},
+    onCancelReviewEdit: () -> Unit = {},
+    onDeleteReview: (String) -> Unit = {},
+    onReplyToReview: (String, String) -> Unit = { _, _ -> },
+    onDeleteReviewReply: (String) -> Unit = {},
+    onEditReviewReply: (String, String) -> Unit = { _, _ -> }
 ) {
     val book = uiState.book
     var showDeleteConfirmation by remember { mutableStateOf(false) }
@@ -273,9 +297,17 @@ fun BookDetailContent(
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            item(key = "reviews_todo") {
-                // TODO: Implementasi bagian Ulasan Pembaca (tulis ulasan, rating, edit/hapus, dan daftar ulasan)
-                BookReviewsTodoSection()
+            item(key = "reviews") {
+                BookReviewsSection(
+                    uiState = uiState,
+                    onSubmitReview = onSubmitReview,
+                    onEditReview = onEditReview,
+                    onCancelEdit = onCancelReviewEdit,
+                    onDeleteReview = onDeleteReview,
+                    onReplyToReview = onReplyToReview,
+                    onDeleteReviewReply = onDeleteReviewReply,
+                    onEditReviewReply = onEditReviewReply,
+                )
             }
         }
 
@@ -899,9 +931,22 @@ private fun BookMetadataItem(
 }
 
 @Composable
-private fun BookReviewsTodoSection(
+private fun BookReviewsSection(
+    uiState: BookDetailUiState,
+    onSubmitReview: (Int, String) -> Unit,
+    onEditReview: (BookReview) -> Unit,
+    onCancelEdit: () -> Unit,
+    onDeleteReview: (String) -> Unit,
+    onReplyToReview: (String, String) -> Unit,
+    onDeleteReviewReply: (String) -> Unit,
+    onEditReviewReply: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val editingReview = uiState.reviews.firstOrNull { it.id == uiState.editingReviewId }
+    var rating by remember(uiState.editingReviewId) { mutableStateOf(editingReview?.rating ?: 0) }
+    var content by remember(uiState.editingReviewId) { mutableStateOf(editingReview?.content.orEmpty()) }
+    var replyingReviewId by remember { mutableStateOf<String?>(null) }
+    var replyContent by remember(replyingReviewId) { mutableStateOf("") }
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "Ulasan Pembaca",
@@ -913,7 +958,6 @@ private fun BookReviewsTodoSection(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // TODO: Ganti placeholder ini dengan section Ulasan Pembaca (form tulis ulasan, rating bintang, dan daftar ulasan)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -922,17 +966,183 @@ private fun BookReviewsTodoSection(
             shadowElevation = 0.dp,
             tonalElevation = 0.dp
         ) {
-            Text(
-                text = "TODO: Ulasan Pembaca",
-                fontFamily = InterFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp,
-                color = DarkGray,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
-            )
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (editingReview == null) "Tulis ulasan Anda" else "Edit ulasan Anda", fontFamily = InterFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DeepNavyText)
+                    Row {
+                        (1..5).forEach { value ->
+                            Icon(
+                                imageVector = if (value <= rating) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                                contentDescription = "Rating $value bintang",
+                                tint = RatingStarColor,
+                                modifier = Modifier.size(28.dp).clickable { rating = value }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                TextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                    placeholder = { Text("Bagikan kesan atau catatan tentang buku ini...", fontFamily = InterFamily, fontSize = 12.sp) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFFFFF8F3), unfocusedContainerColor = Color(0xFFFFF8F3), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                    maxLines = 4
+                )
+                uiState.reviewError?.let { Text(it, color = DeleteActionColor, fontFamily = InterFamily, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (editingReview != null) Text("Batal", Modifier.clickable { onCancelEdit() }.padding(end = 12.dp), color = DarkGray, fontFamily = InterFamily, fontSize = 13.sp)
+                    Button(
+                        onClick = { onSubmitReview(rating, content) },
+                        enabled = !uiState.isSavingReview && uiState.currentUserId != null,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryPeach, contentColor = GenreChipTextColor),
+                        modifier = Modifier.padding(top = 10.dp)
+                    ) { Text(if (uiState.isSavingReview) "Mengirim..." else if (editingReview == null) "Kirim Ulasan" else "Simpan", fontFamily = InterFamily, fontWeight = FontWeight.Bold) }
+                }
+                if (uiState.currentUserId == null) Text("Masuk untuk memberikan ulasan.", fontFamily = InterFamily, fontSize = 12.sp, color = DarkGray, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (uiState.reviews.isEmpty()) {
+            Text("Belum ada ulasan untuk buku ini.", fontFamily = InterFamily, fontSize = 13.sp, color = DarkGray, modifier = Modifier.padding(vertical = 12.dp))
+        }
+        uiState.reviews.forEach { review ->
+            Surface(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(16.dp), color = OffWhiteSurface, border = BorderStroke(1.dp, CardBorderColor)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(Modifier.size(36.dp), shape = CircleShape, color = PrimaryPeach) { Box(contentAlignment = Alignment.Center) { Text(review.displayName.take(1).uppercase(), fontFamily = InterFamily, fontWeight = FontWeight.Bold, color = GenreChipTextColor) } }
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(review.displayName, fontFamily = InterFamily, fontWeight = FontWeight.Bold, color = DeepNavyText, fontSize = 14.sp)
+                            Text("★ ${review.rating},0 · ${review.createdAt.take(10)}", fontFamily = InterFamily, color = DarkGray, fontSize = 12.sp)
+                        }
+                        if (review.userId == uiState.currentUserId) {
+                            Text("Edit", Modifier.clickable { onEditReview(review) }.padding(6.dp), color = AccentAmberBrown, fontFamily = InterFamily, fontSize = 12.sp)
+                            Text("Hapus", Modifier.clickable { onDeleteReview(review.id) }.padding(6.dp), color = DeleteActionColor, fontFamily = InterFamily, fontSize = 12.sp)
+                        }
+                    }
+                    Text(review.content, Modifier.padding(top = 12.dp), fontFamily = InterFamily, color = DeepNavyText, fontSize = 13.sp, lineHeight = 19.sp)
+                    uiState.reviewReplies.filter { it.reviewId == review.id }.forEach { reply ->
+                        ReviewReplyRow(
+                            reply = reply,
+                            currentUserId = uiState.currentUserId,
+                            isDeleting = uiState.deletingReplyId == reply.id,
+                            onDelete = { onDeleteReviewReply(reply.id) },
+                            isSaving = uiState.isSavingReply,
+                            onSaveEdit = { updated -> onEditReviewReply(reply.id, updated) },
+                        )
+                    }
+                    uiState.replyError?.let {
+                        Text(it, color = DeleteActionColor, fontFamily = InterFamily, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    if (replyingReviewId == review.id) {
+                        Column(Modifier.fillMaxWidth().padding(start = 18.dp, top = 8.dp)) {
+                            TextField(
+                                value = replyContent,
+                                onValueChange = { replyContent = it },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                placeholder = { Text("Tulis balasan...", fontFamily = InterFamily, fontSize = 12.sp) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFFFFF8F3), unfocusedContainerColor = Color(0xFFFFF8F3), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                                maxLines = 3
+                            )
+                            if (uiState.currentUserId == null) {
+                                Text("Masuk untuk mengirim balasan.", fontFamily = InterFamily, fontSize = 12.sp, color = DarkGray)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Batal", Modifier.clickable { replyingReviewId = null }.padding(8.dp), color = DarkGray, fontFamily = InterFamily, fontSize = 12.sp)
+                                Button(
+                                    onClick = { onReplyToReview(review.id, replyContent); replyContent = "" },
+                                    enabled = uiState.currentUserId != null && !uiState.isSavingReply && replyContent.isNotBlank(),
+                                    shape = RoundedCornerShape(50),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryPeach, contentColor = GenreChipTextColor)
+                                ) { Text(if (uiState.isSavingReply) "Mengirim..." else "Kirim Balasan", fontFamily = InterFamily, fontSize = 12.sp) }
+                            }
+                        }
+                    } else {
+                        Text(
+                            if (uiState.currentUserId == null) "Masuk untuk membalas" else "Balas ulasan",
+                            Modifier.clickable { replyingReviewId = review.id }.padding(top = 10.dp),
+                            color = AccentAmberBrown,
+                            fontFamily = InterFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewReplyRow(
+    reply: BookReviewReply,
+    currentUserId: String?,
+    isDeleting: Boolean,
+    isSaving: Boolean,
+    onDelete: () -> Unit,
+    onSaveEdit: (String) -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    var isEditing by remember(reply.id) { mutableStateOf(false) }
+    var editedContent by remember(reply.id) { mutableStateOf(reply.content) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 18.dp, top = 10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Surface(Modifier.size(28.dp), shape = CircleShape, color = Color(0xFFFFD8C5)) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(reply.displayName.take(1).uppercase(), fontFamily = InterFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = GenreChipTextColor)
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(reply.displayName, fontFamily = InterFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DeepNavyText)
+            if (isEditing) {
+                TextField(
+                    value = editedContent,
+                    onValueChange = { editedContent = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFFFFF8F3), unfocusedContainerColor = Color(0xFFFFF8F3), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                    maxLines = 4,
+                )
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    Text("Batal", Modifier.clickable { isEditing = false }.padding(8.dp), fontFamily = InterFamily, fontSize = 11.sp, color = DarkGray)
+                    Text(
+                        if (isSaving) "Menyimpan..." else "Simpan",
+                        Modifier.clickable(enabled = !isSaving && editedContent.isNotBlank()) {
+                            onSaveEdit(editedContent)
+                            isEditing = false
+                        }.padding(8.dp),
+                        fontFamily = InterFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AccentAmberBrown,
+                    )
+                }
+            } else {
+                Text(reply.content, Modifier.padding(top = 2.dp), fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 17.sp, color = DeepNavyText)
+            }
+        }
+        if (reply.userId == currentUserId) {
+            Box {
+                IconButton(onClick = { menuExpanded = true }, enabled = !isDeleting && !isSaving, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Opsi balasan", tint = DarkGray)
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Edit", fontFamily = InterFamily) },
+                        onClick = { editedContent = reply.content; isEditing = true; menuExpanded = false },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isDeleting) "Menghapus..." else "Hapus", fontFamily = InterFamily, color = DeleteActionColor) },
+                        onClick = { menuExpanded = false; onDelete() },
+                        enabled = !isDeleting,
+                    )
+                }
+            }
         }
     }
 }

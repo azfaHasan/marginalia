@@ -31,15 +31,27 @@ import com.example.marginalia.ui.theme.MarginaliaTheme
 import com.example.marginalia.ui.theme.OffWhiteSurface
 import com.example.marginalia.ui.theme.PrimaryPeach
 
-enum class NavTabEnum(
-    val label: String,
-    val selectedIcon: ImageVector,
+enum class NavTabEnum(val label: String) {
+    Beranda("Beranda"),
+    DaftarBaca("Daftar Baca"),
+    Thread("Thread"),
+    Profil("Profil");
+
+    val selectedIcon: ImageVector
+        get() = when (this) {
+            Beranda -> Icons.Filled.Home
+            DaftarBaca -> Icons.AutoMirrored.Filled.MenuBook
+            Thread -> Icons.Filled.Forum
+            Profil -> Icons.Filled.AccountCircle
+        }
+
     val unselectedIcon: ImageVector
-) {
-    Beranda("Beranda", Icons.Filled.Home, Icons.Outlined.Home),
-    DaftarBaca("Daftar Baca", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
-    Thread("Thread", Icons.Filled.Forum, Icons.Outlined.Forum),
-    Profil("Profil", Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle)
+        get() = when (this) {
+            Beranda -> Icons.Outlined.Home
+            DaftarBaca -> Icons.AutoMirrored.Outlined.MenuBook
+            Thread -> Icons.Outlined.Forum
+            Profil -> Icons.Outlined.AccountCircle
+        }
 }
 
 private val BottomNavCornerRadius = 20.dp
