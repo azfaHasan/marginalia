@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,9 +30,16 @@ import com.example.marginalia.ui.book.ReadingListScreen
 import com.example.marginalia.ui.navigation.NavTabEnum
 import com.example.marginalia.ui.profile.EditProfileScreen
 import com.example.marginalia.ui.profile.FavoriteBookPickerScreen
+import com.example.marginalia.ui.profile.NoAccountScreen
 import com.example.marginalia.ui.profile.ProfileScreen
 import com.example.marginalia.ui.profile.ProfileViewModel
 import com.example.marginalia.ui.theme.MarginaliaTheme
+import com.example.marginalia.ui.thread.CreateThreadScreen
+import com.example.marginalia.ui.thread.EditThreadScreen
+import com.example.marginalia.ui.thread.ThreadDetailScreen
+import com.example.marginalia.ui.thread.ThreadListScreen
+import com.example.marginalia.ui.thread.ThreadSearchScreen
+import com.example.marginalia.ui.thread.ThreadViewModel
 import io.github.jan.supabase.auth.status.SessionStatus
 
 class MainActivity : ComponentActivity() {
@@ -60,7 +68,8 @@ private fun NavHostController.navigateClearingStack(route: String) {
 private fun MarginaliaApp(
     authViewModel: AuthViewModel = viewModel(),
     profileViewModel: ProfileViewModel = viewModel(),
-    bookViewModel: BookViewModel = viewModel()
+    bookViewModel: BookViewModel = viewModel(),
+    threadViewModel: ThreadViewModel = viewModel()
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
@@ -70,19 +79,32 @@ private fun MarginaliaApp(
     )
     val isLoggedIn = sessionStatus is SessionStatus.Authenticated
 
+    // Muat ulang data spesifik pengguna saat status login berubah
+    LaunchedEffect(isLoggedIn) {
+        if (sessionStatus !is SessionStatus.Initializing) {
+            bookViewModel.loadBooks()
+            threadViewModel.loadInitialData()
+        }
+    }
+
+    // Tutup layar auth dan kembali ke layar sebelumnya (Profil / Detail Thread / Beranda)
+    val finishAuthFlow: () -> Unit = {
+        val poppedMasuk = navController.popBackStack(NavDestination.Masuk, inclusive = true)
+        val poppedDaftar = if (!poppedMasuk) {
+            navController.popBackStack(NavDestination.Daftar, inclusive = true)
+        } else false
+
+        if (!poppedMasuk && !poppedDaftar) {
+            navController.navigateClearingStack(NavDestination.Beranda)
+        }
+    }
+
     val handleBottomTabClick: (NavTabEnum) -> Unit = { tab ->
         when (tab) {
             NavTabEnum.Beranda -> navController.navigateClearingStack(NavDestination.Beranda)
             NavTabEnum.DaftarBaca -> navController.navigate(NavDestination.DaftarBaca) { launchSingleTop = true }
-            NavTabEnum.Thread -> context.toast("Halaman Thread belum tersedia")
-            NavTabEnum.Profil -> {
-                if (isLoggedIn) {
-                    navController.navigate(NavDestination.Profil) { launchSingleTop = true }
-                } else {
-                    authViewModel.clearError()
-                    navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
-                }
-            }
+            NavTabEnum.Thread -> navController.navigate(NavDestination.Thread) { launchSingleTop = true }
+            NavTabEnum.Profil -> navController.navigate(NavDestination.Profil) { launchSingleTop = true }
         }
     }
 
@@ -123,9 +145,7 @@ private fun MarginaliaApp(
         composable(NavDestination.Masuk) {
             LoginScreen(
                 viewModel = authViewModel,
-                onLoginSuccess = {
-                    navController.navigateClearingStack(NavDestination.Beranda)
-                },
+                onLoginSuccess = finishAuthFlow,
                 onNavigateToRegister = {
                     authViewModel.clearError()
                     navController.navigate(NavDestination.Daftar) { launchSingleTop = true }
@@ -147,7 +167,7 @@ private fun MarginaliaApp(
                 viewModel = authViewModel,
                 onRegisterSuccess = {
                     context.toast("Selamat datang di Marginalia!")
-                    navController.navigateClearingStack(NavDestination.Beranda)
+                    finishAuthFlow()
                 },
                 onNavigateToLogin = {
                     authViewModel.clearError()
@@ -162,13 +182,13 @@ private fun MarginaliaApp(
             )
         }
 
-        // 4. HALAMAN LUPA KATA SANDI (OTP RESET PASSWORD)
+        // 4. HALAMAN LUPA KATA SANDI (OTP CODES RESET PASSWORD)
         composable(NavDestination.LupaKataSandi) {
             ForgotPasswordScreen(
                 viewModel = authViewModel,
                 onResetSuccess = {
                     context.toast("Kata sandi berhasil diperbarui!", long = true)
-                    navController.navigateClearingStack(NavDestination.Beranda)
+                    finishAuthFlow()
                 },
                 onNavigateBack = {
                     navController.popBackStack()
@@ -176,28 +196,44 @@ private fun MarginaliaApp(
             )
         }
 
-        // 5. SHOWCASE PROFILE (OWN PROFILE)
+        // 5. HALAMAN PROFIL
         composable(NavDestination.Profil) {
-            ProfileScreen(
-                targetUserId = null,
-                viewModel = profileViewModel,
-                selectedTab = NavTabEnum.Profil,
-                onTabClick = handleBottomTabClick,
-                onEditProfileClick = {
-                    navController.navigate(NavDestination.EditProfil) { launchSingleTop = true }
-                },
-                onBookClick = { bookId ->
-                    navController.navigate(NavDestination.detailBukuRoute(bookId)) { launchSingleTop = true }
-                },
-                onThreadClick = {
-                    context.toast("Detail thread akan tersedia setelah modul Forum digabungkan")
-                },
-                onLogoutClick = {
-                    authViewModel.logout()
-                    context.toast("Berhasil keluar dari akun")
-                    navController.navigateClearingStack(NavDestination.Beranda)
-                }
-            )
+            if (isLoggedIn) {
+                ProfileScreen(
+                    targetUserId = null,
+                    viewModel = profileViewModel,
+                    selectedTab = NavTabEnum.Profil,
+                    onTabClick = handleBottomTabClick,
+                    onEditProfileClick = {
+                        navController.navigate(NavDestination.EditProfil) { launchSingleTop = true }
+                    },
+                    onBookClick = { bookId ->
+                        navController.navigate(NavDestination.detailBukuRoute(bookId)) { launchSingleTop = true }
+                    },
+                    onThreadClick = {
+                        // Jika parameter onThreadClick di ProfileScreen mengirim threadId: String,
+                        // ganti menjadi: navController.navigate(NavDestination.detailThreadRoute(it))
+                        navController.navigate(NavDestination.Thread) { launchSingleTop = true }
+                    },
+                    onLogoutClick = {
+                        authViewModel.logout()
+                        context.toast("Berhasil keluar dari akun")
+                    }
+                )
+            } else {
+                NoAccountScreen(
+                    selectedTab = NavTabEnum.Profil,
+                    onTabClick = handleBottomTabClick,
+                    onNavigateToRegister = {
+                        authViewModel.clearError()
+                        navController.navigate(NavDestination.Daftar) { launchSingleTop = true }
+                    },
+                    onNavigateToLogin = {
+                        authViewModel.clearError()
+                        navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
+                    }
+                )
+            }
         }
 
         // 6. SHOWCASE PROFILE (PUBLIC PROFILE)
@@ -215,7 +251,7 @@ private fun MarginaliaApp(
                     navController.navigate(NavDestination.detailBukuRoute(bookId)) { launchSingleTop = true }
                 },
                 onThreadClick = {
-                    context.toast("Detail thread akan tersedia setelah modul Forum digabungkan")
+                    navController.navigate(NavDestination.Thread) { launchSingleTop = true }
                 }
             )
         }
@@ -244,7 +280,7 @@ private fun MarginaliaApp(
             )
         }
 
-        // 9. DAFTAR BACA & DETAIL BUKU (INTEGRASI SPS SECTION 5)
+        // 9. DAFTAR BACA & DETAIL BUKU
         composable(NavDestination.DaftarBaca) {
             ReadingListScreen(
                 viewModel = bookViewModel,
@@ -267,7 +303,103 @@ private fun MarginaliaApp(
                 authViewModel = authViewModel,
                 onBackClick = { navController.popBackStack() },
                 onThreadClick = {
-                    context.toast("Forum diskusi buku akan tersedia setelah modul Forum digabungkan")
+                    navController.navigate(NavDestination.Thread) { launchSingleTop = true }
+                }
+            )
+        }
+
+        // 10. HALAMAN UTAMA THREAD
+        composable(NavDestination.Thread) {
+            ThreadListScreen(
+                viewModel = threadViewModel,
+                selectedTab = NavTabEnum.Thread,
+                onTabClick = handleBottomTabClick,
+                onBackClick = { navController.popBackStack() },
+                onSearchBarClick = {
+                    navController.navigate(NavDestination.CariThread) { launchSingleTop = true }
+                },
+                onCreateThreadClick = {
+                    if (isLoggedIn) {
+                        navController.navigate(NavDestination.BuatThread) { launchSingleTop = true }
+                    } else {
+                        context.toast("Silakan masuk terlebih dahulu untuk membuat thread")
+                        navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
+                    }
+                },
+                onEditThreadClick = { threadId ->
+                    navController.navigate(NavDestination.editThreadRoute(threadId)) { launchSingleTop = true }
+                },
+                onThreadClick = { threadId ->
+                    navController.navigate(NavDestination.detailThreadRoute(threadId)) { launchSingleTop = true }
+                }
+            )
+        }
+
+        // 11. PENCARIAN THREAD
+        composable(NavDestination.CariThread) {
+            ThreadSearchScreen(
+                viewModel = threadViewModel,
+                onBackClick = { navController.popBackStack() },
+                onThreadClick = { threadId ->
+                    navController.navigate(NavDestination.detailThreadRoute(threadId)) { launchSingleTop = true }
+                },
+                onEditThreadClick = { threadId ->
+                    navController.navigate(NavDestination.editThreadRoute(threadId)) { launchSingleTop = true }
+                }
+            )
+        }
+
+        // 12. BUAT THREAD BARU
+        composable(NavDestination.BuatThread) {
+            CreateThreadScreen(
+                viewModel = threadViewModel,
+                onBackClick = { navController.popBackStack() },
+                onSuccess = {
+                    context.toast("Thread berhasil dibuat")
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // 13. EDIT THREAD
+        composable(
+            route = NavDestination.EditThread,
+            arguments = listOf(navArgument("threadId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val threadId = backStackEntry.arguments?.getString("threadId")
+            EditThreadScreen(
+                threadId = threadId,
+                viewModel = threadViewModel,
+                onBackClick = { navController.popBackStack() },
+                onSuccess = {
+                    context.toast("Perubahan thread disimpan")
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // 14. HALAMAN DETAIL THREAD & DISKUSI
+        composable(
+            route = NavDestination.DetailThread,
+            arguments = listOf(navArgument("threadId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val threadId = backStackEntry.arguments?.getString("threadId")
+            ThreadDetailScreen(
+                threadId = threadId,
+                viewModel = threadViewModel,
+                selectedTab = NavTabEnum.Thread,
+                onTabClick = handleBottomTabClick,
+                onCloseClick = { navController.popBackStack() },
+                onEditClick = { id ->
+                    navController.navigate(NavDestination.editThreadRoute(id)) { launchSingleTop = true }
+                },
+                onDeleteSuccess = {
+                    context.toast("Thread berhasil dihapus")
+                    navController.popBackStack()
+                },
+                onRequireLogin = {
+                    context.toast("Silakan masuk terlebih dahulu")
+                    navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
                 }
             )
         }

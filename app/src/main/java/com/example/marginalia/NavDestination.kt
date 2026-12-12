@@ -18,4 +18,13 @@ object NavDestination {
 
     fun profilPublikRoute(userId: String): String = "profile/$userId"
     fun detailBukuRoute(bookId: String): String = "book_detail/$bookId"
+
+    // Routes Thread
+    const val Thread = "thread_screen"
+    const val CariThread = "cari_thread_screen"
+    const val BuatThread = "buat_thread_screen"
+    const val EditThread = "edit_thread_screen/{threadId}"
+    fun editThreadRoute(threadId: String) = "edit_thread_screen/$threadId"
+    const val DetailThread = "detail_thread_screen/{threadId}"
+    fun detailThreadRoute(threadId: String) = "detail_thread_screen/$threadId"
 }
