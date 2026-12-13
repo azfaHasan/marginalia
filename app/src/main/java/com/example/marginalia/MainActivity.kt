@@ -22,10 +22,12 @@ import com.example.marginalia.ui.auth.AuthViewModel
 import com.example.marginalia.ui.auth.ForgotPasswordScreen
 import com.example.marginalia.ui.auth.LoginScreen
 import com.example.marginalia.ui.auth.RegisterScreen
+import com.example.marginalia.ui.book.AddBookScreen
 import com.example.marginalia.ui.book.BookDetailScreen
 import com.example.marginalia.ui.book.BookListScreen
 import com.example.marginalia.ui.book.BookSearchScreen
 import com.example.marginalia.ui.book.BookViewModel
+import com.example.marginalia.ui.book.EditBookScreen
 import com.example.marginalia.ui.book.ReadingListScreen
 import com.example.marginalia.ui.navigation.NavTabEnum
 import com.example.marginalia.ui.profile.EditProfileScreen
@@ -123,6 +125,9 @@ private fun MarginaliaApp(
                 },
                 onBookClick = { book ->
                     navController.navigate(NavDestination.detailBukuRoute(book.id)) { launchSingleTop = true }
+                },
+                onAddBookClick = {
+                    navController.navigate(NavDestination.TambahBuku) { launchSingleTop = true }
                 },
                 onSeeMoreReadingListClick = {
                     navController.navigate(NavDestination.DaftarBaca) { launchSingleTop = true }
@@ -304,9 +309,55 @@ private fun MarginaliaApp(
                 onThreadClick = {
                     navController.navigate(NavDestination.Thread) { launchSingleTop = true }
                 },
+                onEditBookClick = { book ->
+                    navController.navigate(NavDestination.editBukuRoute(book.id)) { launchSingleTop = true }
+                },
                 onRequireLogin = {
                     context.toast("Silakan masuk terlebih dahulu untuk menambahkan buku ke rak baca")
                     navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
+                }
+            )
+        }
+
+        // 9b. TAMBAH & EDIT BUKU
+        composable(NavDestination.TambahBuku) {
+            AddBookScreen(
+                authViewModel = authViewModel,
+                onBackClick = { navController.popBackStack() },
+                onSaved = {
+                    context.toast("Buku berhasil ditambahkan")
+                    bookViewModel.loadBooks()
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(
+            route = NavDestination.EditBuku,
+            arguments = listOf(navArgument("bookId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val bookId = backStackEntry.arguments?.getString("bookId")
+            val bookUiState by bookViewModel.uiState.collectAsStateWithLifecycle()
+            val detailUiState by bookViewModel.detailUiState.collectAsStateWithLifecycle()
+
+            val book = bookUiState.catalogBooks.firstOrNull { it.id == bookId }
+                ?: detailUiState.book?.takeIf { it.id == bookId }
+
+            LaunchedEffect(bookId) {
+                if (book == null && bookId != null) {
+                    bookViewModel.selectBook(bookId)
+                }
+            }
+
+            EditBookScreen(
+                book = book,
+                authViewModel = authViewModel,
+                onBackClick = { navController.popBackStack() },
+                onSaved = {
+                    context.toast("Perubahan buku disimpan")
+                    bookViewModel.loadBooks()
+                    bookId?.let { bookViewModel.selectBook(it) }
+                    navController.popBackStack()
                 }
             )
         }
