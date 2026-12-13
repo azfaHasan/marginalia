@@ -303,6 +303,10 @@ private fun MarginaliaApp(
                 onBackClick = { navController.popBackStack() },
                 onThreadClick = {
                     navController.navigate(NavDestination.Thread) { launchSingleTop = true }
+                },
+                onRequireLogin = {
+                    context.toast("Silakan masuk terlebih dahulu untuk menambahkan buku ke rak baca")
+                    navController.navigate(NavDestination.Masuk) { launchSingleTop = true }
                 }
             )
         }
