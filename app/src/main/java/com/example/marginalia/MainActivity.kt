@@ -79,10 +79,9 @@ private fun MarginaliaApp(
     )
     val isLoggedIn = sessionStatus is SessionStatus.Authenticated
 
-    // Muat ulang data spesifik pengguna saat status login berubah
+    // Muat ulang data thread spesifik pengguna saat status login berubah
     LaunchedEffect(isLoggedIn) {
         if (sessionStatus !is SessionStatus.Initializing) {
-            bookViewModel.loadBooks()
             threadViewModel.loadInitialData()
         }
     }

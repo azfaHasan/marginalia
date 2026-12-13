@@ -7,6 +7,7 @@ import com.example.marginalia.data.repository.BookRepository
 import com.example.marginalia.data.repository.BookReview
 import com.example.marginalia.data.repository.BookReviewReply
 import com.example.marginalia.data.repository.ReadingListEntry
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +53,13 @@ data class BookListUiState(
             }
         }
 }
+
+internal fun BookListUiState.withoutReadingList(isLoading: Boolean = false) = copy(
+    readingListBooks = emptyList(),
+    readingListItems = emptyList(),
+    isReadingListLoading = isLoading,
+    readingListError = null,
+)
 
 data class ReadingListBook(
     val book: BookItem,
@@ -108,12 +116,24 @@ data class BookDetailUiState(
     val deletingReplyId: String? = null,
 )
 
+internal fun BookDetailUiState.withoutReadingList() = copy(
+    isInReadingList = false,
+    readingListStatus = null,
+    isUpdatingReadingListStatus = false,
+    readingListStatusError = null,
+    isFavorite = false,
+    isUpdatingFavorite = false,
+    favoriteError = null,
+)
+
 class BookViewModel(
     private val repository: BookRepository = BookRepository(),
 ) : ViewModel() {
     private val deletedBookIds = mutableSetOf<String>()
     private var catalogLoadJob: Job? = null
     private var readingListLoadJob: Job? = null
+    private var sessionUserId: String? = repository.currentUserId()
+    private var readingListRequestGeneration = 0L
     private var readingListBookIds: Set<String> = emptySet()
     private var readingListEntries: List<ReadingListEntry> = emptyList()
     private val favoriteUpdatesInProgress = mutableSetOf<String>()
@@ -127,6 +147,25 @@ class BookViewModel(
 
     init {
         loadBooks()
+        viewModelScope.launch {
+            repository.sessionStatus.collect { status ->
+                when (status) {
+                    is SessionStatus.Authenticated -> {
+                        val userId = repository.currentUserId()
+                        if (userId != sessionUserId) {
+                            sessionUserId = userId
+                            clearReadingList(isLoading = userId != null)
+                            if (userId != null) loadBooks()
+                        }
+                    }
+                    is SessionStatus.NotAuthenticated -> {
+                        sessionUserId = null
+                        clearReadingList()
+                    }
+                    else -> Unit
+                }
+            }
+        }
     }
 
     fun onSearchQueryChange(query: String) {
@@ -140,6 +179,8 @@ class BookViewModel(
     fun loadBooks() {
         catalogLoadJob?.cancel()
         readingListLoadJob?.cancel()
+        val requestGeneration = ++readingListRequestGeneration
+        val requestUserId = repository.currentUserId()
         readingListBookIds = emptySet()
         readingListEntries = emptyList()
         _uiState.update {
@@ -181,6 +222,7 @@ class BookViewModel(
         readingListLoadJob = viewModelScope.launch {
             repository.getReadingListEntries().fold(
                 onSuccess = { entries ->
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     readingListEntries = entries
                     readingListBookIds = entries.map { it.bookId }.toSet()
                     _uiState.update { state ->
@@ -202,16 +244,31 @@ class BookViewModel(
                     }
                 },
                 onFailure = { error ->
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     _uiState.update {
                         it.copy(
                             isReadingListLoading = false,
-                            readingListError = error.message ?: "Daftar baca gagal dimuat.",
+                            readingListError = error.message ?: "Daftar baca gagal dimuat."
                         )
                     }
                 },
             )
         }
     }
+
+    private fun clearReadingList(isLoading: Boolean = false) {
+        readingListRequestGeneration++
+        readingListLoadJob?.cancel()
+        readingListBookIds = emptySet()
+        readingListEntries = emptyList()
+        favoriteUpdatesInProgress.clear()
+        readingListUpdatesInProgress.clear()
+        _uiState.update { it.withoutReadingList(isLoading) }
+        _detailUiState.update { it.withoutReadingList() }
+    }
+
+    private fun isCurrentReadingListRequest(generation: Long, userId: String?): Boolean =
+        generation == readingListRequestGeneration && userId == repository.currentUserId()
 
     fun deleteBook(bookId: String) {
         if (_detailUiState.value.isDeleting) return
@@ -409,6 +466,8 @@ class BookViewModel(
 
     fun setReadingListStatus(bookId: String, status: ReadingListStatus) {
         if (!readingListUpdatesInProgress.add(bookId)) return
+        val requestGeneration = readingListRequestGeneration
+        val requestUserId = repository.currentUserId()
 
         _detailUiState.update {
             if (it.book?.id == bookId) {
@@ -420,6 +479,7 @@ class BookViewModel(
         viewModelScope.launch {
             repository.setReadingListStatus(bookId, status).fold(
                 onSuccess = {
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     readingListUpdatesInProgress.remove(bookId)
                     val existingEntry = readingListEntries.firstOrNull { it.bookId == bookId }
                     readingListEntries = if (existingEntry == null) {
@@ -451,6 +511,7 @@ class BookViewModel(
                     }
                 },
                 onFailure = { error ->
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     readingListUpdatesInProgress.remove(bookId)
                     _detailUiState.update {
                         if (it.book?.id == bookId) {
@@ -469,6 +530,8 @@ class BookViewModel(
 
     fun removeBookFromReadingList(bookId: String) {
         if (bookId !in readingListBookIds || !readingListUpdatesInProgress.add(bookId)) return
+        val requestGeneration = readingListRequestGeneration
+        val requestUserId = repository.currentUserId()
 
         _detailUiState.update {
             if (it.book?.id == bookId) {
@@ -480,6 +543,7 @@ class BookViewModel(
         viewModelScope.launch {
             repository.removeFromReadingList(bookId).fold(
                 onSuccess = {
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     readingListUpdatesInProgress.remove(bookId)
                     readingListEntries = readingListEntries.filterNot { it.bookId == bookId }
                     readingListBookIds = readingListBookIds - bookId
@@ -499,6 +563,7 @@ class BookViewModel(
                     }
                 },
                 onFailure = { error ->
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     readingListUpdatesInProgress.remove(bookId)
                     _detailUiState.update {
                         if (it.book?.id == bookId) {
@@ -518,6 +583,8 @@ class BookViewModel(
     fun toggleFavorite(bookId: String) {
         val entry = readingListEntries.firstOrNull { it.bookId == bookId } ?: return
         if (!favoriteUpdatesInProgress.add(bookId)) return
+        val requestGeneration = readingListRequestGeneration
+        val requestUserId = repository.currentUserId()
 
         val isFavorite = !entry.isFavorite
         _uiState.update { state ->
@@ -537,6 +604,7 @@ class BookViewModel(
         viewModelScope.launch {
             repository.setReadingListFavorite(bookId, isFavorite).fold(
                 onSuccess = {
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     favoriteUpdatesInProgress.remove(bookId)
                     readingListEntries = readingListEntries.map { entry ->
                         if (entry.bookId == bookId) entry.copy(isFavorite = isFavorite) else entry
@@ -569,6 +637,7 @@ class BookViewModel(
                     }
                 },
                 onFailure = { error ->
+                    if (!isCurrentReadingListRequest(requestGeneration, requestUserId)) return@fold
                     favoriteUpdatesInProgress.remove(bookId)
                     val message = error.message ?: "Favorit gagal diperbarui."
                     _uiState.update { state ->

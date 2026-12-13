@@ -7,16 +7,20 @@ import com.example.marginalia.data.remote.SupabaseClientProvider
 import com.example.marginalia.ui.book.BookItem
 import com.example.marginalia.ui.book.ReadingListStatus
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
 class BookRepository {
     private val supabase = SupabaseClientProvider.client
+
+    val sessionStatus: Flow<SessionStatus> = supabase.auth.sessionStatus
 
     fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id
 
