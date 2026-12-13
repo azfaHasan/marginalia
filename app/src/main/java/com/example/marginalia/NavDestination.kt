@@ -19,6 +19,11 @@ object NavDestination {
     fun profilPublikRoute(userId: String): String = "profile/$userId"
     fun detailBukuRoute(bookId: String): String = "book_detail/$bookId"
 
+    // Form Buku
+    const val TambahBuku = "add_book_screen"
+    const val EditBuku = "edit_book_screen/{bookId}"
+    fun editBukuRoute(bookId: String): String = "edit_book_screen/$bookId"
+
     // Routes Thread
     const val Thread = "thread_screen"
     const val CariThread = "cari_thread_screen"
