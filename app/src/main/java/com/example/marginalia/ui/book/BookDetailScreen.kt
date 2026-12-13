@@ -83,6 +83,7 @@ import com.example.marginalia.ui.theme.PrimaryPeach
 import com.example.marginalia.ui.theme.SecondaryCream
 import com.example.marginalia.data.repository.BookReview
 import com.example.marginalia.data.repository.BookReviewReply
+import io.github.jan.supabase.auth.status.SessionStatus
 import java.util.Locale
 
 private val CardBorderColor = Color(0xFFECE0D4)
@@ -100,7 +101,8 @@ fun BookDetailScreen(
     onBackClick: () -> Unit = {},
     onThreadClick: (BookItem) -> Unit = {},
     authViewModel: AuthViewModel = viewModel(),
-    onEditBookClick: (BookItem) -> Unit = {}
+    onEditBookClick: (BookItem) -> Unit = {},
+    onRequireLogin: () -> Unit = {}
 ) {
     LaunchedEffect(bookId) {
         if (bookId != null) {
@@ -110,6 +112,14 @@ fun BookDetailScreen(
 
     val detailUiState by viewModel.detailUiState.collectAsStateWithLifecycle()
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val sessionStatus by authViewModel.sessionStatus.collectAsStateWithLifecycle(
+        initialValue = SessionStatus.Initializing
+    )
+    val isLoggedIn = when (sessionStatus) {
+        is SessionStatus.Authenticated -> true
+        is SessionStatus.NotAuthenticated -> false
+        else -> null
+    }
 
     LaunchedEffect(detailUiState.isDeleted) {
         if (detailUiState.isDeleted) onBackClick()
@@ -118,6 +128,8 @@ fun BookDetailScreen(
     BookDetailContent(
         uiState = detailUiState,
         isAdmin = authUiState.currentProfile?.role == "admin",
+        isLoggedIn = isLoggedIn,
+        onRequireLogin = onRequireLogin,
         onBackClick = onBackClick,
         onSetReadingListStatus = { status ->
             detailUiState.book?.let { book ->
@@ -152,6 +164,8 @@ fun BookDetailScreen(
 @Composable
 fun BookDetailContent(
     uiState: BookDetailUiState,
+    isLoggedIn: Boolean? = null,
+    onRequireLogin: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onSetReadingListStatus: (ReadingListStatus) -> Unit = {},
     onRemoveFromReadingList: () -> Unit = {},
@@ -277,7 +291,13 @@ fun BookDetailContent(
                     isInReadingList = uiState.isInReadingList,
                     isUpdatingReadingListStatus = uiState.isUpdatingReadingListStatus,
                     threadCount = book.threadCount,
-                    onBookshelfClick = { showBookshelfSheet = true },
+                    onBookshelfClick = {
+                        when (isLoggedIn) {
+                            true -> showBookshelfSheet = true
+                            false -> onRequireLogin()
+                            null -> Unit
+                        }
+                    },
                     onThreadClick = onThreadClick
                 )
                 uiState.readingListStatusError?.let { error ->
